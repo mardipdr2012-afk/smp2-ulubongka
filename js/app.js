@@ -1949,6 +1949,32 @@ function saveCfg(e) {
 }
 
 //  Cetak Kartu Pelajar Per Kelas (Diakses dari Modul Data Siswa) 
+// Kartu pelajar ukuran CR80 (85,6 x 54 mm, ukuran kartu pelajar/KTP/ATM) untuk cetak per kelas. Gaya ada di css/style.css (.kc80-*)
+function kartuCr80Html(s, qrId) {
+  const nama = s.nama || '', foto = s.foto || '';
+  const baris = (l, v) => `<div class="r"><span class="l">${l}</span><span>:&nbsp;${v}</span></div>`;
+  return `<div class="kc80">
+    <div class="kc80-h">
+      <img src="${LOGO}" alt="">
+      <div><div class="t1">Pemerintah Kabupaten Tojo Una-Una</div><div class="t2">SMP NEGERI 2 ULUBONGKA</div><div class="t3">Jl. Gunung Katopas No. 1, Desa Watusongu, Kec. Ulubongka</div></div>
+    </div>
+    <div class="kc80-bar"></div>
+    <div class="kc80-b">
+      <div class="kc80-ph">${foto ? `<img src="${esc(foto)}" alt="">` : '<div>PAS FOTO<br>3x4</div>'}</div>
+      <div class="kc80-bio">
+        <div class="kc80-nama">${esc(nama)}</div>
+        ${baris('NIS', '<b>' + esc(s.nis || '') + '</b>')}
+        ${s.nisn ? baris('NISN', '<b>' + esc(s.nisn) + '</b>') : ''}
+        ${baris('TTL', '<b>' + esc(ttlTeks(s.tempat, s.tgl) || '-') + '</b>')}
+        ${baris('JK', '<b>' + esc(s.jk || '-') + '</b>')}
+        ${baris('Kelas', '<b>' + esc(s.kelas || '') + '</b>')}
+      </div>
+      <div class="kc80-qr"><div class="q" id="${qrId}"></div><span>QR PRESENSI</span></div>
+    </div>
+    <div class="kc80-f">Kartu resmi siswa. Wajib dibawa setiap hari untuk presensi masuk &amp; pulang</div>
+  </div>`;
+}
+
 function cetakKartuPerKelas(kls) {
   const defaultKls = kls || (S.sw && S.sw.kelas) || '';
   go('kartuQr', { kelas: defaultKls }, d => {
@@ -1975,9 +2001,10 @@ function cetakKartuPerKelas(kls) {
         </select>
         <span class="mut small ms-2">${d.rows.length} siswa ditemukan</span>
       </div>
-      <div class="kg2">${d.rows.map((s, i) => kartuHtml(s, 'kcp_' + i)).join('')}</div>
+      <div class="alert alert-info py-2 small no-print"><i class="bi bi-info-circle me-1"></i>Ukuran kartu <b>85,6 &times; 54 mm</b> (standar CR80), <b>10 kartu per lembar A4</b>. Di dialog cetak pilih <b>Scale: 100% (Default)</b>, kertas A4, dan matikan <i>Headers and footers</i>.</div>
+      <div class="kg80-wrap"><div class="kg80">${d.rows.map((s, i) => kartuCr80Html(s, 'kcp_' + i)).join('')}</div></div>
     `, 'modal-lg');
-    d.rows.forEach((s, i) => new QRCode($('kcp_' + i), { text: s.kode, width: 104, height: 104 }));
+    d.rows.forEach((s, i) => new QRCode($('kcp_' + i), { text: s.kode, width: 192, height: 192, correctLevel: QRCode.CorrectLevel.M }));
     };
     if (FOTO.map || d.rows.every(r => r.foto)) tampil(); else muatFoto().then(tampil);
   });

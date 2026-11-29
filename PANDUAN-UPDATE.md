@@ -34,3 +34,7 @@ Struktur sheet, kolom, URL /exec, sesi login yang masih berlaku, hasil JSON lama
 ## Bila ada masalah
 - Foto belum muncul: tunggu beberapa detik (dimuat di latar belakang), atau pastikan langkah B.5 sudah dilakukan.
 - WA otomatis tidak terkirim: Pengaturan → isi ulang Token WhatsApp (tersimpan aman di server, tidak ditampilkan lagi).
+
+## Tambahan: Kartu pelajar ukuran standar (CR80)
+Cetak kartu per kelas (menu Data Siswa → Cetak Kartu Per Kelas) kini berukuran 85,6 × 54 mm, 10 kartu per lembar A4.
+Di dialog cetak browser: Scale 100%, kertas A4, matikan "Headers and footers". Hanya file `css/style.css` dan `js/app.js` yang berubah (frontend saja).
