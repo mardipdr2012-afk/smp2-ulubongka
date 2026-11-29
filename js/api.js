@@ -39,6 +39,7 @@ function call(a, p, o) {
       .then(r => {
         clearTimeout(timer);
         if (!quiet) busy(0);
+        if (r && r.nq && a !== 'notifDrain') setTimeout(drainNotif, 200);
         if (r && r.expired) {
           out(1);
           toast(r.msg || 'Sesi berakhir, silakan masuk kembali.', 'err');
@@ -83,7 +84,8 @@ function apiLogout(token) {
 // 2) Prefetch halaman utama setelah masuk, sehingga pindah menu terasa instan.
 // 3) Pemanasan server (ping) agar Apps Script tidak "dingin" saat pertama kali dipakai.
 // ============================================
-const RC_READ = new Set(['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'kartuQr', 'siswaList', 'akunList', 'cfgGet', 'kategori', 'siswaRingkas', 'hariGet', 'guruList']);
+const RC_READ = new Set(['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'kartuQr', 'siswaList', 'akunList', 'cfgGet', 'kategori', 'siswaRingkas', 'hariGet', 'guruList', 'prestasiList', 'rekapPrestasi']);
+const RC_FRESH = 20000;                 // data lebih muda dari ini ditampilkan tanpa permintaan jaringan sama sekali
 const RC_MAX_AGE = 15 * 60 * 1000;      // data lebih tua dari ini tidak dipakai
 const RC_LS_PREFIX = 'rc2:';
 const RC_LS_MAX = 350000;               // batas ukuran per entri di localStorage
@@ -114,6 +116,39 @@ function rcClear() {
     del.forEach(k => localStorage.removeItem(k));
   } catch (x) {}
 }
+// Aksi tulis -> hanya buang cache baca yang terpengaruh (halaman lain tetap instan)
+const RC_INV = {
+  scan: ['dashboard', 'rekap', 'peringkat'], izinSakit: ['dashboard', 'rekap', 'peringkat'],
+  pelSimpan: ['pelList', 'rekapPelanggaran', 'dashboard'], pelHapus: ['pelList', 'rekapPelanggaran', 'dashboard'],
+  prestasiSimpan: ['prestasiList', 'rekapPrestasi'], prestasiHapus: ['prestasiList', 'rekapPrestasi'],
+  siswaSimpan: ['siswaList', 'siswaRingkas', 'kartuQr', 'dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'guruList', 'prestasiList', 'rekapPrestasi'],
+  siswaHapus: ['siswaList', 'siswaRingkas', 'kartuQr', 'dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'guruList', 'prestasiList', 'rekapPrestasi'],
+  siswaToggle: ['siswaList', 'siswaRingkas', 'kartuQr', 'dashboard', 'rekap', 'peringkat'],
+  guruSimpan: ['guruList', 'siswaList', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'prestasiList', 'rekapPrestasi'],
+  guruHapus: ['guruList', 'siswaList', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'prestasiList', 'rekapPrestasi'],
+  akunSimpan: ['akunList'], akunHapus: ['akunList'], akunToggle: ['akunList'],
+  cfgSet: ['cfgGet', 'dashboard', 'rekap', 'peringkat'],
+  hariSimpan: ['hariGet', 'dashboard', 'rekap', 'peringkat'], liburSimpan: ['hariGet', 'dashboard', 'rekap', 'peringkat'], liburHapus: ['hariGet', 'dashboard', 'rekap', 'peringkat']
+};
+function rcInvalidate(aksi) {
+  const set = new Set(aksi), cocok = k => set.has(String(k).split('|')[1]);
+  Array.from(RC.mem.keys()).forEach(k => { if (cocok(k)) RC.mem.delete(k); });
+  try {
+    const del = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(RC_LS_PREFIX) === 0 && cocok(k.slice(RC_LS_PREFIX.length))) del.push(k); }
+    del.forEach(k => localStorage.removeItem(k));
+  } catch (x) {}
+}
+function rcInvalidateWrite(a) { if (RC_INV[a]) rcInvalidate(RC_INV[a]); else rcClear(); }
+
+// Kuras antrean notifikasi WA/email di server (di luar jalur respons, agar scan tidak menunggu)
+let _drainBusy = false;
+function drainNotif() {
+  if (_drainBusy || !S.t) return;
+  _drainBusy = true;
+  call('notifDrain', 0, { silent: true }).catch(() => {}).then(() => { _drainBusy = false; });
+}
+
 // Ambil data di latar belakang (tanpa spinner/toast). Permintaan identik digabung.
 function rcFetch(a, p, k) {
   if (RC.fly.has(k)) return RC.fly.get(k);
@@ -137,7 +172,7 @@ const go = (a, p, f) => {
   // Aksi baca: tampilkan cache dulu, segarkan di belakang layar
   if (RC_READ.has(a)) {
     const k = rcKey(a, p);
-    let hit = rcGet(k);
+    let hit = rcGet(k), turunan = false;
     // Pencarian/filter Data Siswa: saring langsung dari daftar lengkap yang sudah ada (tanpa menunggu server)
     if (!hit && a === 'siswaList' && p && (p.q || p.kelas || p.status)) {
       const base = rcGet(rcKey(a, { q: '', kelas: '', status: '' }));
@@ -148,11 +183,13 @@ const go = (a, p, f) => {
           (!q || (x.nama || '').toLowerCase().includes(q) || (x.nis || '').includes(q) || (x.nisn || '').includes(q)));
         const d = { rows: rows, kelas: base.d.kelas, total: base.d.total, aktif: base.d.aktif, nonaktif: base.d.nonaktif };
         hit = { t: Date.now(), d: d, j: JSON.stringify(d) };
+        turunan = true;
       }
     }
     if (hit) {
       let shown = hit.j;
       try { f(hit.d); } catch (e) { console.error(e); }
+      if (turunan || Date.now() - hit.t < RC_FRESH) return Promise.resolve();
       return rcFetch(a, p, k).then(fresh => {
         if (fresh.j !== shown) {
           shown = fresh.j;
@@ -164,24 +201,55 @@ const go = (a, p, f) => {
   }
 
   // Aksi tulis: data berubah, buang semua cache baca
-  return call(a, p).then(d => { if (a !== 'login') rcClear(); return f(d); }).catch(failView);
+  return call(a, p).then(d => { if (a !== 'login') rcInvalidateWrite(a); return f(d); }).catch(failView);
 };
 
-// Muat di muka halaman yang paling sering dibuka (berjalan saat browser menganggur)
+// Daftar baca yang diprefetch + parameternya (HARUS sama persis dengan yang dipakai halaman, agar kunci cache cocok)
+function prefetchJobs() {
+  const admin = String(S.u && S.u.role || '').toLowerCase().includes('admin');
+  S.rk = S.rk || { bulan: bulanIni(), kelas: '', q: '' };
+  S.rk_pel = S.rk_pel || { bulan: bulanIni(), kelas: '', q: '' };
+  S.rk_pr = S.rk_pr || { bulan: bulanIni(), kelas: '', jenis: '', q: '' };
+  const j = [['dashboard', 0], ['siswaRingkas', 0], ['hariGet', 0], ['siswaList', { q: '', kelas: '', status: '' }], ['guruList', 0], ['pelList', 0], ['prestasiList', 0],
+    ['rekap', S.rk], ['peringkat', { bulan: bulanIni() }], ['rekapPelanggaran', S.rk_pel], ['rekapPrestasi', S.rk_pr]];
+  if (admin) j.push(['akunList', 0], ['cfgGet', 0]);
+  return j;
+}
+// Menu -> data utama yang dibutuhkan (dipakai untuk prefetch saat kursor/jari mendekati menu)
+const PAGE_JOBS = { dash: ['dashboard'], siswa: ['siswaList'], guru: ['guruList'], rekap: ['rekap'], rank: ['peringkat'], pel: ['pelList'], rekap_pel: ['rekapPelanggaran'], prestasi: ['prestasiList'], rekap_prestasi: ['rekapPrestasi'], akun: ['akunList'], admin: ['cfgGet', 'hariGet'] };
+function prefetchPage(p) {
+  if (!S.t) return;
+  const names = PAGE_JOBS[p] || [];
+  prefetchJobs().filter(j => names.indexOf(j[0]) >= 0).forEach(j => {
+    const k = rcKey(j[0], j[1]), h = rcGet(k);
+    if (!h || Date.now() - h.t > RC_FRESH) rcFetch(j[0], j[1], k).catch(() => {});
+  });
+}
 function prefetchApp() {
   if (!S.u || !S.t) return;
-  const admin = String(S.u.role || '').toLowerCase().includes('admin');
-  const jobs = [['dashboard', 0], ['siswaRingkas', 0], ['hariGet', 0], ['siswaList', { q: '', kelas: '', status: '' }], ['guruList', 0], ['pelList', 0]];
-  if (admin) jobs.push(['akunList', 0], ['cfgGet', 0]);
-  let i = 0;
-  const next = () => {
-    if (!S.t || i >= jobs.length) return;
-    const j = jobs[i++], k = rcKey(j[0], j[1]);
-    if (rcGet(k)) return next();
-    rcFetch(j[0], j[1], k).catch(() => {}).then(() => setTimeout(next, 150));
+  const jobs = prefetchJobs().filter(j => { const h = rcGet(rcKey(j[0], j[1])); return !h || Date.now() - h.t > RC_FRESH; });
+  if (!jobs.length) return;
+  const sequential = () => {
+    let i = 0;
+    const next = () => {
+      if (!S.t || i >= jobs.length) return;
+      const j = jobs[i++], k = rcKey(j[0], j[1]);
+      rcFetch(j[0], j[1], k).catch(() => {}).then(() => setTimeout(next, 150));
+    };
+    next();
   };
-  setTimeout(next, 400);
+  setTimeout(() => {
+    if (!S.t) return;
+    // Satu permintaan "batch" membawa semua pembacaan sekaligus (server lama tanpa batch -> jatuh ke cara berurutan)
+    call('batch', { calls: jobs.map(j => ({ a: j[0], p: j[1] })) }, { silent: true }).then(res => {
+      (res || []).forEach((r, i) => { if (r && r.ok && jobs[i]) rcSet(rcKey(jobs[i][0], jobs[i][1]), r.data); });
+      if (S.rg === undefined) { const h = rcGet(rcKey('siswaRingkas', 0)); if (h) S.rg = h.d; }
+    }).catch(sequential);
+  }, 400);
 }
+// Prefetch saat pengguna mulai menuju sebuah menu (hover di desktop / sentuh di HP), sebelum klik terjadi
+document.addEventListener('pointerover', e => { const a = e.target.closest && e.target.closest('[data-p]'); if (a) prefetchPage(a.dataset.p); }, { passive: true });
+document.addEventListener('touchstart', e => { const a = e.target.closest && e.target.closest('[data-p]'); if (a) prefetchPage(a.dataset.p); }, { passive: true });
 
 // Pemanasan server: GET ringan saat dibuka dan tiap 4 menit selama tab aktif
 function warmServer() {

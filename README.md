@@ -1,20 +1,17 @@
-# Absen SMP Negeri 2 Ulubongka — Frontend
+# Absen SMP Negeri 2 Ulubongka — Frontend (v3.0)
 
-Portal presensi digital berbasis QR Code. Frontend statis (HTML/CSS/JS) untuk GitHub Pages;
+Portal presensi digital berbasis QR Code. Frontend statis (HTML/CSS/JS) untuk Vercel / GitHub Pages;
 backend berupa Google Apps Script (REST API JSON) dengan Google Sheets sebagai database.
 
 ## Struktur
 
 ```
-index.html        halaman utama (SPA)
-css/style.css     seluruh gaya
-js/config.js      GAS_URL — isi dengan URL /exec Apps Script
-js/api.js         klien fetch ke backend
-js/app.js         logika aplikasi
+index.html          halaman utama (SPA)
+css/style.css       seluruh gaya
+js/config.js        GAS_URL — URL /exec Apps Script (TIDAK diubah di versi ini)
+js/api.js           klien fetch + cache SWR + prefetch batch
+js/app.js           logika aplikasi
+PANDUAN-UPDATE.md   langkah memperbarui dari v2.9 ke v3.0
 ```
 
-## Sebelum deploy
-
-Isi `GAS_URL` di `js/config.js` dengan URL Web App Apps Script (berakhiran `/exec`).
-
-Panduan lengkap ada di `PANDUAN-INSTALASI.md`.
+Berkas backend (`Kode.gs`) disalin ke editor Apps Script dan **tidak** ikut di repository ini.

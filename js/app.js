@@ -16,6 +16,73 @@ window.addEventListener('unhandledrejection', function(event) {
 const LOGO = 'https://res.cloudinary.com/fkpigfea/image/upload/f_auto,q_auto/Untitled_Design_2';
 const S = { t: null, u: null, ch: null, cam: null, rk: null, sw: null, kt: [], curPage: '' }, $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Membungkus nilai menjadi string JS yang aman di dalam atribut onclick="..." (nama ber-tanda-kutip, mis. Sa'uf, tidak lagi merusak skrip)
+const jq = v => "'" + esc(String(v == null ? '' : v).replace(/\\/g, '\\\\').replace(/'/g, '\\x27').replace(/"/g, '\\x22').replace(/[\r\n\u2028\u2029]+/g, ' ')) + "'";
+
+// ── Foto siswa dimuat terpisah (v3.0): daftar siswa tampil instan, foto menyusul di latar belakang ──
+const IDB = {
+  db: null,
+  open() {
+    return new Promise(res => {
+      if (this.db) return res(this.db);
+      try {
+        const q = indexedDB.open('absen_smpn2', 1);
+        q.onupgradeneeded = () => q.result.createObjectStore('kv');
+        q.onsuccess = () => { this.db = q.result; res(this.db); };
+        q.onerror = () => res(null);
+      } catch (e) { res(null); }
+    });
+  },
+  async get(k) {
+    const db = await this.open(); if (!db) return null;
+    return new Promise(res => { try { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
+  },
+  async set(k, v) {
+    const db = await this.open(); if (!db) return;
+    try { db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {}
+  },
+  async clear() {
+    const db = await this.open(); if (!db) return;
+    try { db.transaction('kv', 'readwrite').objectStore('kv').clear(); } catch (e) {}
+  }
+};
+const FOTO = { map: null, ver: '', loading: null };
+const fotoSrc = id => (FOTO.map && FOTO.map[id]) || '';
+// Kotak foto: bila server lama masih mengirim foto langsung, pakai itu; bila tidak, siapkan <img> yang diisi belakangan
+function fotoHtml(id, foto, alt, fs) {
+  if (foto) return `<img src="${esc(foto)}" alt="${esc(alt || '')}" style="width:100%;height:100%;object-fit:cover">`;
+  return `<img data-fid="${esc(id)}" alt="${esc(alt || '')}" style="width:100%;height:100%;object-fit:cover;display:none"><i class="bi bi-person-fill text-muted fx-ph"${fs ? ` style="font-size:${fs}px"` : ''}></i>`;
+}
+function isiFoto() {
+  if (!FOTO.map) return;
+  document.querySelectorAll('img[data-fid]').forEach(im => {
+    if (im.dataset.ok) return;
+    const src = FOTO.map[im.dataset.fid];
+    if (!src) return;
+    im.src = src; im.style.display = 'block'; im.dataset.ok = '1';
+    const ph = im.nextElementSibling;
+    if (ph && ph.classList.contains('fx-ph')) ph.style.display = 'none';
+  });
+}
+// Cache IndexedDB dulu (instan), lalu tanya server dengan versi; server hanya mengirim ulang bila ada perubahan
+function muatFoto() {
+  if (FOTO.loading) return FOTO.loading;
+  FOTO.loading = (async () => {
+    try {
+      if (!FOTO.map) {
+        const c = await IDB.get('foto');
+        if (c && c.map && S.t) { FOTO.map = c.map; FOTO.ver = c.v || ''; isiFoto(); }
+      }
+      const r = await call('fotoMap', { v: FOTO.ver || '' }, { silent: true });
+      if (r && r.map && S.t) { FOTO.map = r.map; FOTO.ver = r.v || ''; IDB.set('foto', { v: FOTO.ver, map: FOTO.map }); }
+      else if (r && !r.same && !FOTO.map) FOTO.map = {};
+    } catch (e) { /* server lama tanpa fotoMap: foto sudah ikut di data, abaikan */ }
+    isiFoto();
+    FOTO.loading = null;
+  })();
+  return FOTO.loading;
+}
+function resetFoto() { FOTO.map = null; FOTO.ver = ''; FOTO.loading = null; IDB.clear(); }
 function toast(m, t) {
   let e = $('toast');
   if (!e) {
@@ -187,6 +254,7 @@ function out(silent) {
   SafeStorage.remove("smpn2_token"); SafeStorage.remove("smpn2_user");
   if (!silent && S.t) apiLogout(S.t);
   rcClear();
+  resetFoto();
   S.t = S.u = S.rk = S.sw = null;
   showLogin();
   const b = $('lb');
@@ -258,6 +326,7 @@ function start() {
     showApp();
     nav(n[0][0]);
     prefetchApp();
+    setTimeout(() => { if (S.t) muatFoto(); }, 1500);
   } catch (err) {
     console.error('Error starting app UI:', err);
     toast('Gagal memuat portal: ' + err.message, 'err');
@@ -503,6 +572,7 @@ const PG = {
     `;
     hariPr();
     loadPrestasi();
+    muatRingkas();
   },
   rekap_prestasi() {
     const R = S.rk_pr = S.rk_pr || { bulan: bulanIni(), kelas: '', jenis: '', q: '' };
@@ -782,6 +852,7 @@ const PG = {
       </div>
     `;
     loadPel();
+    muatRingkas();
   },
   rekap_pel() {
     const R = S.rk_pel = S.rk_pel || { bulan: bulanIni(), kelas: '', q: '' };
@@ -1191,6 +1262,7 @@ function sendIzin() {
   const cocok = Array.isArray(S.rg) && S.rg.find(x => x.nis === nis || (x.nisn && x.nisn === nis));
   if (Array.isArray(S.rg) && !cocok) return toast('Pilih siswa dari daftar atau ketik NIS yang benar.', 'err');
   call('izinSakit', { nis: cocok ? cocok.nis : nis, status, keterangan: ket }).then(r => {
+    rcInvalidateWrite('izinSakit');
     const l = $('sr'); if (!l) return;
     l.insertAdjacentHTML('afterbegin', `<div class="cardx res"><i class="bi bi-journal-check"></i><div class="flex-grow-1"><b>${esc(r.nama)}</b> <span class="mut">${esc(r.kelas)}</span><br>Dicatat ${bdg(r.status)}${ket ? ' • ' + esc(ket) : ''}</div></div>`);
     while (l.children.length > 8) l.lastChild.remove();
@@ -1201,6 +1273,7 @@ function sendIzin() {
 function sendCode(k) {
   k = String(k || '').trim(); if (!k) return;
   call('scan', { kode: k }).then(r => {
+    rcInvalidateWrite('scan');
     const l = $('sr'); if (!l) return;
     const waHtml = (r.wa && r.wa.url) ? `
       <div class="mt-2 pt-2 border-top d-flex align-items-center gap-2 flex-wrap">
@@ -1242,7 +1315,7 @@ function loadRekap() {
     S.lastRekap = d;
     const k = $('rk'); if (k && k.options.length < 2 && d.kelas) { d.kelas.forEach(x => k.add(new Option(x, x))); k.value = S.rk.kelas; }
     rt.innerHTML = `<div class="cardx"><div class="d-flex justify-content-between align-items-center mb-2"><small class="mut">${d.hari || 0} hari efektif tercatat</small><small class="mut d-md-none" style="font-size:11px"><i class="bi bi-arrow-left-right me-1"></i>Geser ke samping</small></div><div class="tw"><table class="tbl"><thead><tr><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Telat</th><th>Izin</th><th>Sakit</th><th>Alpa</th><th>%</th><th>Rata² Datang</th><th>Rata² Pulang</th><th class="text-center">Kirim WA Ortu</th><th class="text-center">Detail</th></tr></thead><tbody>
-    ${(d.rows || []).map(r => `<tr><td><b>${esc(r.nama)}</b><small class="mut">NIS: ${esc(r.nis)}${r.nisn ? ' • NISN: ' + esc(r.nisn) : ''}</small></td><td><span class="bs mu">${esc(r.kelas)}</span></td><td><b style="color:var(--ok)">${r.hadir}</b></td><td><b class="text-warning">${r.telat}</b></td><td>${r.izin}</td><td>${r.sakit}</td><td><b class="${r.alpa > 0 ? 'text-danger' : 'mut'}">${r.alpa}</b></td><td><b>${r.pct}%</b></td><td class="text-nowrap">${r.avg != null ? hm(r.avg) : '-'}</td><td class="text-nowrap">${r.avgPulang != null ? hm(r.avgPulang) : '-'}</td><td class="text-center">${r.waUrl ? `<a href="${r.waUrl}" target="_blank" class="btn-wa btn-wa-sm" title="Kirim Rekapitulasi Presensi Bulanan ke WhatsApp Orang Tua"><i class="bi bi-whatsapp"></i> Kirim WA</a>` : '<span class="mut small">-</span>'}</td><td class="text-center"><button class="btn-out" style="min-height:32px;padding:3px 10px;font-size:12px" onclick="detailRekap('${esc(r.id)}')"><i class="bi bi-clock-history"></i> Jam</button></td></tr>`).join('') || '<tr><td colspan="12" class="text-center py-3 mut">Tidak ada data.</td></tr>'}</tbody></table></div></div>`;
+    ${(d.rows || []).map(r => `<tr><td><b>${esc(r.nama)}</b><small class="mut">NIS: ${esc(r.nis)}${r.nisn ? ' • NISN: ' + esc(r.nisn) : ''}</small></td><td><span class="bs mu">${esc(r.kelas)}</span></td><td><b style="color:var(--ok)">${r.hadir}</b></td><td><b class="text-warning">${r.telat}</b></td><td>${r.izin}</td><td>${r.sakit}</td><td><b class="${r.alpa > 0 ? 'text-danger' : 'mut'}">${r.alpa}</b></td><td><b>${r.pct}%</b></td><td class="text-nowrap">${r.avg != null ? hm(r.avg) : '-'}</td><td class="text-nowrap">${r.avgPulang != null ? hm(r.avgPulang) : '-'}</td><td class="text-center">${r.waUrl ? `<a href="${r.waUrl}" target="_blank" class="btn-wa btn-wa-sm" title="Kirim Rekapitulasi Presensi Bulanan ke WhatsApp Orang Tua"><i class="bi bi-whatsapp"></i> Kirim WA</a>` : '<span class="mut small">-</span>'}</td><td class="text-center"><button class="btn-out" style="min-height:32px;padding:3px 10px;font-size:12px" onclick="detailRekap(${jq(r.id)})"><i class="bi bi-clock-history"></i> Jam</button></td></tr>`).join('') || '<tr><td colspan="12" class="text-center py-3 mut">Tidak ada data.</td></tr>'}</tbody></table></div></div>`;
   });
 }
 
@@ -1473,16 +1546,29 @@ function cetakRekap() {
   openModal(printHtml, 'modal-lg');
 }
 
+// Pencarian siswa dari daftar ringkas di memori (0 ms, tanpa permintaan server)
+function cariLokal(q) {
+  q = String(q || '').toLowerCase();
+  return (S.rg || []).filter(x => (x.nama || '').toLowerCase().includes(q) || (x.nis || '').includes(q) || (x.nisn && x.nisn.includes(q))).slice(0, 8);
+}
+function muatRingkas() {
+  const k = rcKey('siswaRingkas', 0), h = rcGet(k);
+  if (h) S.rg = h.d;
+  if (h && Date.now() - h.t < RC_FRESH) return Promise.resolve();
+  return rcFetch('siswaRingkas', 0, k).then(e => { S.rg = e.d; }).catch(() => {});
+}
 function cariSiswa(q) {
   clearTimeout(S.dq);
   const pid = $('pid'), pc = $('pc');
   if (pid) pid.value = '';
   if (q.length < 2) { if (pc) pc.innerHTML = ''; return; }
-  S.dq = setTimeout(() => go('cari', { q }, r => {
+  const tampil = r => {
     const pcEl = $('pc');
     if (!pcEl) return;
     pcEl.innerHTML = (r || []).map(s => `<button type="button" data-id="${esc(s.id)}" data-n="${esc(s.nama)} (${esc(s.kelas)})" onclick="pick(this)">${esc(s.nama)} • Kelas ${esc(s.kelas)} • NIS: ${esc(s.nis)}${s.nisn ? ' / NISN: ' + esc(s.nisn) : ''}</button>`).join('');
-  }), 300);
+  };
+  if (Array.isArray(S.rg)) return tampil(cariLokal(q));
+  S.dq = setTimeout(() => call('cari', { q }, { silent: true }).then(tampil).catch(() => {}), 300);
 }
 function pick(b) { $('pid').value = b.dataset.id; $('ps').value = b.dataset.n; $('pc').innerHTML = ''; }
 function savePel(e) {
@@ -1630,7 +1716,7 @@ function loadRekapPelanggaran() {
                   <td>
                     <div class="d-flex align-items-center gap-2">
                       <div style="width:32px;height:42px;border-radius:4px;overflow:hidden;background:#f1f5f9;border:1px solid #cbd5e1;flex-shrink:0;display:flex;align-items:center;justify-content:center">
-                        ${r.foto ? `<img src="${esc(r.foto)}" alt="" style="width:100%;height:100%;object-fit:cover">` : '<i class="bi bi-person-fill text-muted"></i>'}
+                        ${fotoHtml(r.id_siswa, r.foto, '')}
                       </div>
                       <div>
                         <b>${esc(r.nama)}</b>
@@ -1660,7 +1746,7 @@ function loadRekapPelanggaran() {
                   </td>
                   ${isAdmin ? `
                     <td class="text-end">
-                      <button class="btn-out text-danger py-1 px-2" style="min-height:32px;font-size:12px" title="Hapus Catatan" onclick="hapusPelanggaran('${esc(r.id)}','${esc(r.nama)}')">
+                      <button class="btn-out text-danger py-1 px-2" style="min-height:32px;font-size:12px" title="Hapus Catatan" onclick="hapusPelanggaran(${jq(r.id)},${jq(r.nama)})">
                         <i class="bi bi-trash"></i>
                       </button>
                     </td>
@@ -1678,7 +1764,7 @@ function loadRekapPelanggaran() {
               <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                 <div class="d-flex align-items-center gap-2">
                   <div style="width:38px;height:50px;border-radius:4px;overflow:hidden;background:#f1f5f9;border:1px solid #cbd5e1;flex-shrink:0;display:flex;align-items:center;justify-content:center">
-                    ${r.foto ? `<img src="${esc(r.foto)}" alt="" style="width:100%;height:100%;object-fit:cover">` : '<i class="bi bi-person-fill text-muted"></i>'}
+                    ${fotoHtml(r.id_siswa, r.foto, '')}
                   </div>
                   <div>
                     <b class="d-block" style="font-size:14px;color:var(--tx)">${esc(r.nama)}</b>
@@ -1703,7 +1789,7 @@ function loadRekapPelanggaran() {
                   </a>
                 ` : '<div class="mut small flex-grow-1 text-center py-1">No HP wali tidak tersedia</div>'}
                 ${isAdmin ? `
-                  <button class="btn-out text-danger py-1 px-3" style="min-height:36px" title="Hapus" onclick="hapusPelanggaran('${esc(r.id)}','${esc(r.nama)}')">
+                  <button class="btn-out text-danger py-1 px-3" style="min-height:36px" title="Hapus" onclick="hapusPelanggaran(${jq(r.id)},${jq(r.nama)})">
                     <i class="bi bi-trash"></i>
                   </button>
                 ` : ''}
@@ -1713,6 +1799,7 @@ function loadRekapPelanggaran() {
         </div>
       </div>
     `;
+    isiFoto(); muatFoto();
   });
 }
 
@@ -1832,12 +1919,15 @@ const ADM = {
       ab.innerHTML = `
         <form onsubmit="saveCfg(event)">
           <div class="row g-3">
-            ${CF.map(c => `
+            ${CF.map(c => {
+              const tk = c[0] === 'wa_api_token', opt = tk || /^jam_jumat_/.test(c[0]);
+              const ph = tk ? (g.wa_token_set === 'Ya' ? 'Token sudah tersimpan aman di server. Kosongkan bila tidak diubah (ketik HAPUS untuk menghapus)' : 'Belum ada token (opsional)') : (/^jam_jumat_/.test(c[0]) ? 'Kosongkan = ikut jam biasa' : '');
+              return `
               <div class="col-12 col-md-6">
-                <label for="c_${c[0]}" class="mb-1">${c[1]}</label>
-                <input id="c_${c[0]}" class="form-control" value="${esc(g[c[0]] || '')}" required>
-              </div>
-            `).join('')}
+                <label for="c_${c[0]}" class="mb-1">${c[1]}${opt ? ' <span class="mut small fw-normal">(opsional)</span>' : ''}</label>
+                <input id="c_${c[0]}" class="form-control"${tk ? ' type="password" autocomplete="new-password"' : ''}${ph ? ' placeholder="' + esc(ph) + '"' : ''} value="${tk ? '' : esc(g[c[0]] || '')}"${opt ? '' : ' required'}>
+              </div>`;
+            }).join('')}
           </div>
           <button class="btn-pri mt-4"><i class="bi bi-check-lg me-1"></i> Simpan Pengaturan</button>
         </form>
@@ -1850,7 +1940,10 @@ function saveCfg(e) {
   const o = {};
   CF.forEach(c => {
     const el = $('c_' + c[0]);
-    if (el) o[c[0]] = el.value.trim();
+    if (!el) return;
+    const v = el.value.trim();
+    if (c[0] === 'wa_api_token' && !v) return; // kosong = token tidak diubah
+    o[c[0]] = v;
   });
   go('cfgSet', o, () => toast('Pengaturan presensi berhasil disimpan.', 'ok'));
 }
@@ -1858,11 +1951,12 @@ function saveCfg(e) {
 //  Cetak Kartu Pelajar Per Kelas (Diakses dari Modul Data Siswa) 
 function cetakKartuPerKelas(kls) {
   const defaultKls = kls || (S.sw && S.sw.kelas) || '';
-  busy(1);
   go('kartuQr', { kelas: defaultKls }, d => {
     if (!d || !d.rows || !d.rows.length) {
       return toast('Tidak ada siswa aktif di kelas ini untuk dicetak.', 'wn');
     }
+    const tampil = () => {
+    d.rows.forEach(r => { if (!r.foto) r.foto = fotoSrc(r.id); });
     openModal(`
       <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom no-print">
         <div>
@@ -1884,6 +1978,8 @@ function cetakKartuPerKelas(kls) {
       <div class="kg2">${d.rows.map((s, i) => kartuHtml(s, 'kcp_' + i)).join('')}</div>
     `, 'modal-lg');
     d.rows.forEach((s, i) => new QRCode($('kcp_' + i), { text: s.kode, width: 104, height: 104 }));
+    };
+    if (FOTO.map || d.rows.every(r => r.foto)) tampil(); else muatFoto().then(tampil);
   });
 }
 
@@ -1921,7 +2017,7 @@ function handleFotoInput(input, pfx) {
       const val = $(PX + '_foto_val');
       if (prev) { prev.src = dataUrl; prev.style.display = 'block'; }
       if (ph) ph.style.display = 'none';
-      if (val) val.value = dataUrl;
+      if (val) { val.value = dataUrl; val.dataset.chg = '1'; }
     };
     img.src = e.target.result;
   };
@@ -1937,7 +2033,7 @@ function hapusFotoSiswa(pfx) {
   const inp2 = $(PX + '_foto_cam');
   if (prev) { prev.src = ''; prev.style.display = 'none'; }
   if (ph) ph.style.display = 'flex';
-  if (val) val.value = '';
+  if (val) { val.value = ''; val.dataset.chg = '1'; }
   if (inp1) inp1.value = '';
   if (inp2) inp2.value = '';
 }
@@ -1950,6 +2046,7 @@ function loadSiswa() {
     const listEl = $('sw_list');
     if (!listEl) return;
     d = d || { rows: [], kelas: [], total: 0, aktif: 0, nonaktif: 0 };
+    S.swRows = d.rows || [];
     const k = $('sw_k');
     if (k && k.options.length <= 1 && d.kelas) {
       d.kelas.forEach(c => k.add(new Option(c, c)));
@@ -1991,7 +2088,7 @@ function loadSiswa() {
                   <td>
                     <div class="d-flex align-items-center gap-2">
                       <div style="width:36px;height:48px;border-radius:4px;overflow:hidden;flex-shrink:0;background:#f1f5f9;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center">
-                        ${r.foto ? `<img src="${esc(r.foto)}" alt="${esc(r.nama)}" style="width:100%;height:100%;object-fit:cover">` : `<i class="bi bi-person-fill text-muted" style="font-size:20px"></i>`}
+                        ${fotoHtml(r.id, r.foto, r.nama, 20)}
                       </div>
                       <div>
                         <b>${esc(r.nama)}</b>
@@ -2023,17 +2120,17 @@ function loadSiswa() {
                     </span>
                   </td>
                   <td class="text-end text-nowrap">
-                    <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Cetak Kartu Siswa" onclick="lihatQrSiswa('${esc(r.nis)}','${esc(r.nisn || '')}','${esc(r.nama)}','${esc(r.jk || 'Laki-laki')}','${esc(r.kelas)}','${esc(r.qr)}','${esc(r.foto || '')}','${esc(r.hp || '')}','${esc(r.tempat || '')}','${esc(r.tgl || '')}')">
+                    <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Cetak Kartu Siswa" onclick="lihatKartuId(${jq(r.id)})">
                       <i class="bi bi-person-vcard text-primary me-1"></i> Kartu
                     </button>
                     ${isAdmin ? `
-                      <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Ubah Siswa" onclick="bukaFormSiswa('${esc(r.id)}','${esc(r.nis)}','${esc(r.nisn || '')}','${esc(r.nama)}','${esc(r.jk || 'Laki-laki')}','${esc(r.kelas)}','${esc(r.hp || '')}','${esc(r.email || '')}','${esc(r.status)}','${esc(r.foto || '')}','${esc(r.tempat || '')}','${esc(r.tgl || '')}','${esc(r.wali || '')}','${esc(r.waWali || '')}','${esc(r.nipWali || '')}')">
+                      <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Ubah Siswa" onclick="ubahSiswaId(${jq(r.id)})">
                         <i class="bi bi-pencil"></i>
                       </button>
-                      <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleSiswa('${esc(r.id)}')">
+                      <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleSiswa(${jq(r.id)})">
                         <i class="bi bi-${r.status === 'Aktif' ? 'pause-fill' : 'play-fill'}"></i>
                       </button>
-                      <button class="btn-out text-danger" style="min-height:34px;padding:4px 10px;font-size:12px" title="Hapus Siswa" onclick="hapusSiswa('${esc(r.id)}','${esc(r.nama)}')">
+                      <button class="btn-out text-danger" style="min-height:34px;padding:4px 10px;font-size:12px" title="Hapus Siswa" onclick="hapusSiswa(${jq(r.id)},${jq(r.nama)})">
                         <i class="bi bi-trash"></i>
                       </button>
                     ` : ''}
@@ -2050,7 +2147,7 @@ function loadSiswa() {
             <div class="mb-2 p-3 rounded-3 border" style="background:var(--card)">
               <div class="d-flex align-items-center gap-2 mb-2">
                 <div style="width:48px;height:64px;border-radius:6px;overflow:hidden;flex-shrink:0;background:#f1f5f9;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.08)">
-                  ${r.foto ? `<img src="${esc(r.foto)}" alt="${esc(r.nama)}" style="width:100%;height:100%;object-fit:cover">` : `<i class="bi bi-person-fill text-muted" style="font-size:24px"></i>`}
+                  ${fotoHtml(r.id, r.foto, r.nama, 24)}
                 </div>
                 <div class="flex-grow-1 min-w-0">
                   <div class="d-flex align-items-center justify-content-between gap-1">
@@ -2073,17 +2170,17 @@ function loadSiswa() {
               </div>
 
               <div class="d-flex gap-1 pt-2 border-top">
-                <button class="btn-pri flex-grow-1 py-1 px-2" style="min-height:36px;font-size:12px" onclick="lihatQrSiswa('${esc(r.nis)}','${esc(r.nisn || '')}','${esc(r.nama)}','${esc(r.jk || 'Laki-laki')}','${esc(r.kelas)}','${esc(r.qr)}','${esc(r.foto || '')}','${esc(r.hp || '')}','${esc(r.tempat || '')}','${esc(r.tgl || '')}')">
+                <button class="btn-pri flex-grow-1 py-1 px-2" style="min-height:36px;font-size:12px" onclick="lihatKartuId(${jq(r.id)})">
                   <i class="bi bi-person-vcard me-1"></i> Kartu Pelajar
                 </button>
                 ${isAdmin ? `
-                  <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="Ubah" onclick="bukaFormSiswa('${esc(r.id)}','${esc(r.nis)}','${esc(r.nisn || '')}','${esc(r.nama)}','${esc(r.jk || 'Laki-laki')}','${esc(r.kelas)}','${esc(r.hp || '')}','${esc(r.email || '')}','${esc(r.status)}','${esc(r.foto || '')}','${esc(r.tempat || '')}','${esc(r.tgl || '')}','${esc(r.wali || '')}','${esc(r.waWali || '')}','${esc(r.nipWali || '')}')">
+                  <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="Ubah" onclick="ubahSiswaId(${jq(r.id)})">
                     <i class="bi bi-pencil"></i>
                   </button>
-                  <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleSiswa('${esc(r.id)}')">
+                  <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleSiswa(${jq(r.id)})">
                     <i class="bi bi-${r.status === 'Aktif' ? 'pause-fill' : 'play-fill'}"></i>
                   </button>
-                  <button class="btn-out text-danger py-1 px-2" style="min-height:36px;font-size:12px" title="Hapus" onclick="hapusSiswa('${esc(r.id)}','${esc(r.nama)}')">
+                  <button class="btn-out text-danger py-1 px-2" style="min-height:36px;font-size:12px" title="Hapus" onclick="hapusSiswa(${jq(r.id)},${jq(r.nama)})">
                     <i class="bi bi-trash"></i>
                   </button>
                 ` : ''}
@@ -2093,6 +2190,7 @@ function loadSiswa() {
         </div>
       </div>
     `;
+    isiFoto(); muatFoto();
   });
 }
 
@@ -2217,14 +2315,33 @@ function simpanSiswa(e) {
     hp: $('fsw_hp').value.trim(),
     status: $('fsw_status').value,
     tempat_lahir: $('fsw_tempat').value.trim(),
-    tanggal_lahir: $('fsw_tgl').value,
-    foto: $('fsw_foto_val').value.trim()
+    tanggal_lahir: $('fsw_tgl').value
   };
+  const fv = $('fsw_foto_val');
+  if (fv && fv.dataset.chg) p.foto = fv.value.trim();
   go('siswaSimpan', p, r => {
     closeModal();
     toast(r.msg || 'Data siswa tersimpan.', 'ok');
     loadSiswa();
   });
+}
+function ubahSiswaId(id) {
+  const r = (S.swRows || []).find(x => x.id === id);
+  if (!r) return toast('Data siswa tidak ditemukan. Muat ulang daftar.', 'err');
+  const buka = () => bukaFormSiswa(r.id, r.nis, r.nisn || '', r.nama, r.jk || 'Laki-laki', r.kelas, r.hp || '', r.email || '', r.status,
+    r.foto || fotoSrc(r.id), r.tempat || '', r.tgl || '', r.wali || '', r.waWali || '', r.nipWali || '');
+  if (r.foto || FOTO.map) buka(); else muatFoto().then(buka);
+}
+function lihatKartuId(id) {
+  const r = (S.swRows || []).find(x => x.id === id);
+  if (!r) return toast('Data siswa tidak ditemukan. Muat ulang daftar.', 'err');
+  const buka = () => lihatQrSiswa(r.nis, r.nisn || '', r.nama, r.jk || 'Laki-laki', r.kelas, r.qr, r.foto || fotoSrc(r.id), r.hp || '', r.tempat || '', r.tgl || '');
+  if (r.foto || FOTO.map) buka(); else muatFoto().then(buka);
+}
+function ubahAkunId(id) {
+  const r = (_allAkunRows || []).find(x => x.id === id);
+  if (!r) return toast('Data akun tidak ditemukan. Muat ulang daftar.', 'err');
+  bukaFormAkun(r.id, r.nama, r.username, r.email, r.peran, r.status, r.isMe);
 }
 function toggleSiswa(id) {
   go('siswaToggle', { id }, r => {
@@ -2320,6 +2437,7 @@ function kartuHtml(s, qrId) {
 }
 
 function lihatQrSiswa(nis, nisn, nama, jk, kelas, qr, foto, hp, tempat, tgl) {
+  S.kartu = { nis, nisn, nama, jk, kelas, qr, foto, tempat, tgl };
   const cleanPhone = hp ? String(hp).replace(/\D/g, '').replace(/^0/, '62') : '';
   const waMsg = `*KARTU PRESENSI DIGITAL SISWA*\n*SMP NEGERI 2 ULUBONGKA*\nJl. Gunung Katopas, No. 1, Desa Watusongu, Kec. Ulubongka, Kab. Tojo Una-una\n\nYth. Orang Tua / Wali dari:\n• Nama: *${nama}*\n• NIS / NISN: ${nis}${nisn ? ' / ' + nisn : ''}\n• Jenis Kelamin: ${jk || '-'}\n• Kelas: ${kelas}\n\nKartu presensi digital siswa telah aktif. Kode QR ini wajib dibawa setiap hari untuk presensi digital masuk & pulang di sekolah.\n\nTerima kasih.`;
   const waUrl = cleanPhone ? 'https://api.whatsapp.com/send?phone=' + cleanPhone + '&text=' + encodeURIComponent(waMsg) : '';
@@ -2336,7 +2454,7 @@ function lihatQrSiswa(nis, nisn, nama, jk, kelas, qr, foto, hp, tempat, tgl) {
     <!-- Tombol Aksi -->
     <div class="d-flex gap-2 justify-content-center flex-wrap mt-3 no-print kartu-pelajar-actions">
       <button class="btn-pri" onclick="window.print()"><i class="bi bi-printer-fill me-1"></i> Cetak Kartu Siswa</button>
-      <button class="btn-out" onclick="unduhKartuSiswa('${esc(nis)}','${esc(nisn || '')}','${esc(nama)}','${esc(jk || '')}','${esc(kelas)}','${esc(qr)}','${esc(foto || '')}','${esc(tempat || '')}','${esc(tgl || '')}')"><i class="bi bi-download me-1 text-primary"></i> Unduh Gambar (PNG)</button>
+      <button class="btn-out" onclick="unduhKartuAktif()"><i class="bi bi-download me-1 text-primary"></i> Unduh Gambar (PNG)</button>
       ${waUrl ? `<a href="${waUrl}" target="_blank" class="btn-wa"><i class="bi bi-whatsapp me-1"></i> Kirim ke WhatsApp Ortu</a>` : ''}
       <button class="btn-out" onclick="closeModal()">Tutup</button>
     </div>
@@ -2344,6 +2462,7 @@ function lihatQrSiswa(nis, nisn, nama, jk, kelas, qr, foto, hp, tempat, tgl) {
   new QRCode($('modalQr'), { text: 'SISWA|' + qr, width: 104, height: 104 });
 }
 
+function unduhKartuAktif() { const k = S.kartu; if (!k) return; unduhKartuSiswa(k.nis, k.nisn, k.nama, k.jk, k.kelas, k.qr, k.foto, k.tempat, k.tgl); }
 function unduhKartuSiswa(nis, nisn, nama, jk, kelas, qr, foto, tempat, tgl) {
   busy(1);
   const canvas = document.createElement('canvas');
@@ -2546,10 +2665,12 @@ function cariSiswaPr(q) {
   const pid = $('pr_id'), pc = $('pr_c');
   if (pid) pid.value = '';
   if (q.length < 2) { if (pc) pc.innerHTML = ''; return; }
-  S.dqp = setTimeout(() => call('cari', { q }, { silent: true }).then(r => {
+  const tampil = r => {
     const el = $('pr_c'); if (!el) return;
     el.innerHTML = (r || []).map(s => `<button type="button" data-id="${esc(s.id)}" data-n="${esc(s.nama)} (${esc(s.kelas)})" onclick="pickPr(this)">${esc(s.nama)} • Kelas ${esc(s.kelas)} • NIS: ${esc(s.nis)}</button>`).join('');
-  }).catch(() => {}), 300);
+  };
+  if (Array.isArray(S.rg)) return tampil(cariLokal(q));
+  S.dqp = setTimeout(() => call('cari', { q }, { silent: true }).then(tampil).catch(() => {}), 300);
 }
 function pickPr(b) { $('pr_id').value = b.dataset.id; $('pr_s').value = b.dataset.n; $('pr_c').innerHTML = ''; }
 function savePrestasi(e) {
@@ -2575,7 +2696,7 @@ function loadPrestasi() {
           <div class="mt-1 fw-bold" style="font-size:13px;color:var(--ok)"><i class="bi bi-award-fill me-1"></i>${esc(r.prestasi)}</div>
           <small class="mut mt-1"><i class="bi bi-calendar3 me-1"></i>${hariTgl(r.tanggal)} • Pencatat: ${esc(r.guru)}</small>
         </div>
-        ${isAdmin ? `<button class="btn-out text-danger py-1 px-2" style="min-height:32px" title="Hapus" onclick="hapusPrestasi('${esc(r.id)}','${esc(r.nama)}')"><i class="bi bi-trash"></i></button>` : ''}
+        ${isAdmin ? `<button class="btn-out text-danger py-1 px-2" style="min-height:32px" title="Hapus" onclick="hapusPrestasi(${jq(r.id)},${jq(r.nama)})"><i class="bi bi-trash"></i></button>` : ''}
       </div>`).join('') || '<p class="mut mb-0">Belum ada catatan prestasi.</p>'}</div>`;
   });
 }
@@ -2598,7 +2719,7 @@ function loadRekapPrestasi() {
     const el = $('rpr_list'); if (!el) return;
     if (!d.rows || !d.rows.length) { el.innerHTML = '<div class="cardx text-center py-4 mut"><i class="bi bi-award text-warning fs-1 mb-2 d-block"></i>Belum ada data prestasi pada filter ini.</div>'; return; }
     const isAdmin = S.u && S.u.role === 'admin';
-    const del = r => isAdmin ? `<button class="btn-out text-danger py-1 px-2" style="min-height:32px" title="Hapus" onclick="hapusPrestasi('${esc(r.id)}','${esc(r.nama)}')"><i class="bi bi-trash"></i></button>` : '';
+    const del = r => isAdmin ? `<button class="btn-out text-danger py-1 px-2" style="min-height:32px" title="Hapus" onclick="hapusPrestasi(${jq(r.id)},${jq(r.nama)})"><i class="bi bi-trash"></i></button>` : '';
     el.innerHTML = `<div class="cardx">
       <div class="d-flex justify-content-between align-items-center mb-2"><small class="mut">${d.rows.length} catatan prestasi</small><small class="mut d-md-none" style="font-size:11px"><i class="bi bi-arrow-left-right me-1"></i>Geser ke samping</small></div>
       <div class="tw d-none d-md-block"><table class="tbl"><thead><tr><th style="width:40px">No</th><th>Hari, Tanggal</th><th>Nama &amp; NIS</th><th>Kelas</th><th>Jenis</th><th>Nama Prestasi</th>${isAdmin ? '<th class="text-end">Aksi</th>' : ''}</tr></thead><tbody>
@@ -2702,8 +2823,8 @@ function renderGuruList(rows) {
   if (!rows || !rows.length) { l.innerHTML = '<div class="cardx text-center py-4 mut">Belum ada data guru yang cocok.</div>'; return; }
   const isAdmin = S.u && S.u.role === 'admin';
   const aksi = (g, sm) => isAdmin ? `
-    <button class="btn-out ${sm ? 'py-1 px-2' : 'me-1'}" style="min-height:${sm ? 36 : 34}px;padding:4px 10px;font-size:12px" title="Ubah" onclick="bukaFormGuru('${esc(g.id)}')"><i class="bi bi-pencil"></i></button>
-    <button class="btn-out text-danger ${sm ? 'py-1 px-2' : ''}" style="min-height:${sm ? 36 : 34}px;padding:4px 10px;font-size:12px" title="Hapus" onclick="hapusGuru('${esc(g.id)}','${esc(g.nama)}')"><i class="bi bi-trash"></i></button>` : '';
+    <button class="btn-out ${sm ? 'py-1 px-2' : 'me-1'}" style="min-height:${sm ? 36 : 34}px;padding:4px 10px;font-size:12px" title="Ubah" onclick="bukaFormGuru(${jq(g.id)})"><i class="bi bi-pencil"></i></button>
+    <button class="btn-out text-danger ${sm ? 'py-1 px-2' : ''}" style="min-height:${sm ? 36 : 34}px;padding:4px 10px;font-size:12px" title="Hapus" onclick="hapusGuru(${jq(g.id)},${jq(g.nama)})"><i class="bi bi-trash"></i></button>` : '';
   l.innerHTML = `<div class="cardx">
     <div class="tw d-none d-md-block"><table class="tbl"><thead><tr>
       <th style="width:40px">No</th><th>Foto &amp; Nama</th><th>NIP</th><th>Jabatan</th><th>No. HP</th><th>Peran</th>${isAdmin ? '<th class="text-end">Aksi</th>' : ''}
@@ -2924,14 +3045,14 @@ function renderAkunList(rows) {
                   </span>
                 </td>
                 <td class="text-end">
-                  <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Ubah Akun" onclick="bukaFormAkun('${esc(r.id)}','${esc(r.nama)}','${esc(r.username)}','${esc(r.email)}','${esc(r.peran)}','${esc(r.status)}',${r.isMe})">
+                  <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="Ubah Akun" onclick="ubahAkunId(${jq(r.id)})">
                     <i class="bi bi-pencil"></i> Ubah
                   </button>
                   ${!r.isMe ? `
-                    <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleAkun('${esc(r.id)}')">
+                    <button class="btn-out me-1" style="min-height:34px;padding:4px 10px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleAkun(${jq(r.id)})">
                       <i class="bi bi-${r.status === 'Aktif' ? 'pause-fill' : 'play-fill'}"></i>
                     </button>
-                    <button class="btn-out text-danger" style="min-height:34px;padding:4px 10px;font-size:12px" title="Hapus Akun" onclick="hapusAkun('${esc(r.id)}','${esc(r.username)}')">
+                    <button class="btn-out text-danger" style="min-height:34px;padding:4px 10px;font-size:12px" title="Hapus Akun" onclick="hapusAkun(${jq(r.id)},${jq(r.username)})">
                       <i class="bi bi-trash"></i>
                     </button>
                   ` : ''}
@@ -2958,14 +3079,14 @@ function renderAkunList(rows) {
             <div class="small text-muted mt-1">Username: <code>${esc(r.username)}</code> ${r.isMe ? '<span class="badge bg-primary ms-1" style="font-size:10px">Akun Anda</span>' : ''}</div>
             ${r.email ? `<small class="mut d-block text-truncate mt-1" style="font-size:11px"><i class="bi bi-envelope me-1"></i>${esc(r.email)}</small>` : ''}
             <div class="d-flex gap-1 pt-2 border-top mt-2 justify-content-end">
-              <button class="btn-out py-1 px-3 flex-grow-1" style="min-height:36px;font-size:12px" onclick="bukaFormAkun('${esc(r.id)}','${esc(r.nama)}','${esc(r.username)}','${esc(r.email)}','${esc(r.peran)}','${esc(r.status)}',${r.isMe})">
+              <button class="btn-out py-1 px-3 flex-grow-1" style="min-height:36px;font-size:12px" onclick="ubahAkunId(${jq(r.id)})">
                 <i class="bi bi-pencil me-1"></i> Ubah
               </button>
               ${!r.isMe ? `
-                <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleAkun('${esc(r.id)}')">
+                <button class="btn-out py-1 px-2" style="min-height:36px;font-size:12px" title="${r.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}" onclick="toggleAkun(${jq(r.id)})">
                   <i class="bi bi-${r.status === 'Aktif' ? 'pause-fill' : 'play-fill'}"></i>
                 </button>
-                <button class="btn-out text-danger py-1 px-2" style="min-height:36px;font-size:12px" title="Hapus" onclick="hapusAkun('${esc(r.id)}','${esc(r.username)}')">
+                <button class="btn-out text-danger py-1 px-2" style="min-height:36px;font-size:12px" title="Hapus" onclick="hapusAkun(${jq(r.id)},${jq(r.username)})">
                   <i class="bi bi-trash"></i>
                 </button>
               ` : ''}
@@ -3078,7 +3199,7 @@ function loadHari() {
       </div>
       <div class="mt-3">
         ${(h.libur || []).length ? `<div class="tw"><table class="tbl"><thead><tr><th>Tanggal</th><th>Keterangan</th><th class="text-end">Aksi</th></tr></thead><tbody>
-          ${h.libur.map(x => `<tr><td>${tgl(x.mulai)}${x.selesai && x.selesai !== x.mulai ? ' s/d ' + tgl(x.selesai) : ''}</td><td>${esc(x.ket)}</td><td class="text-end"><button class="btn-out" style="min-height:32px;padding:3px 10px" onclick="hapusLibur('${esc(x.id)}')"><i class="bi bi-trash text-danger"></i></button></td></tr>`).join('')}
+          ${h.libur.map(x => `<tr><td>${tgl(x.mulai)}${x.selesai && x.selesai !== x.mulai ? ' s/d ' + tgl(x.selesai) : ''}</td><td>${esc(x.ket)}</td><td class="text-end"><button class="btn-out" style="min-height:32px;padding:3px 10px" onclick="hapusLibur(${jq(x.id)})"><i class="bi bi-trash text-danger"></i></button></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="mut small">Belum ada hari libur tercatat.</div>'}
       </div>`;
   });
@@ -3107,7 +3228,7 @@ function diagServer() {
   const ujung = String(GAS_URL || '').trim().replace(/\/exec.*$/, '').slice(-8);
   fetch(String(GAS_URL).trim(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && j.data && j.data.versi;
-    const ok = v && String(v) >= '2.5';
+    const nv = String(v || '0').split('.').map(Number), ok = v && (nv[0] > 2 || (nv[0] === 2 && (nv[1] || 0) >= 5));
     b.innerHTML = `<div class="small p-2 rounded" style="background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5)">
       <b><i class="bi bi-exclamation-triangle me-1 text-warning"></i>Server yang terhubung: ${v ? 'versi ' + esc(v) : 'VERSI LAMA (belum ada nomor versi)'}</b><br>
       URL di aplikasi berakhiran <code>…${esc(ujung)}/exec</code>.<br>
