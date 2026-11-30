@@ -38,3 +38,7 @@ Struktur sheet, kolom, URL /exec, sesi login yang masih berlaku, hasil JSON lama
 ## Tambahan: Kartu pelajar ukuran standar (CR80)
 Cetak kartu per kelas (menu Data Siswa → Cetak Kartu Per Kelas) kini berukuran 85,6 × 54 mm, 10 kartu per lembar A4.
 Di dialog cetak browser: Scale 100%, kertas A4, matikan "Headers and footers". Hanya file `css/style.css` dan `js/app.js` yang berubah (frontend saja).
+
+## v3.1.1: Cetak kartu lewat jendela bersih
+Tombol "Cetak Sekarang" pada Cetak Kartu Per Kelas kini membuka jendela baru berisi kartu saja, lalu dialog cetak muncul otomatis.
+Bila peramban memblokir pop-up, izinkan pop-up untuk situs ini (ikon di sisi kanan bilah alamat). Hanya `index.html`, `css/style.css`, `js/app.js` yang berubah.

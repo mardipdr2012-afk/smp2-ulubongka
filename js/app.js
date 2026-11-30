@@ -1975,6 +1975,37 @@ function kartuCr80Html(s, qrId) {
   </div>`;
 }
 
+// Cetak kartu lewat jendela terpisah yang bersih (hanya kartu). Menghindari pratinjau cetak macet akibat halaman aplikasi di belakang modal.
+function cetakKartuBersih(kelas) {
+  const sumber = document.querySelector('.kg80');
+  if (!sumber) return toast('Tidak ada kartu untuk dicetak.', 'err');
+  const klon = sumber.cloneNode(true);
+  const asli = sumber.querySelectorAll('.q'), baru = klon.querySelectorAll('.q');
+  asli.forEach((q, i) => {
+    const cv = q.querySelector('canvas'), im = q.querySelector('img');
+    let src = '';
+    try { if (cv) src = cv.toDataURL('image/png'); } catch (e) {}
+    if (!src && im && im.src) src = im.src;
+    baru[i].innerHTML = src ? '<img src="' + src + '" alt="">' : '';
+  });
+  const css = new URL('css/style.css?v=3.1.1', location.href).href;
+  const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Pelajar Kelas ' + esc(kelas || '') + '</title>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">' +
+    '<link rel="stylesheet" href="' + css + '">' +
+    '<style>@page{size:A4 portrait;margin:7mm}.kg80-wrap{page:auto}body{margin:0;padding:8mm;background:#fff}@media print{body{padding:0}}</style></head><body>' +
+    '<div class="kg80-wrap">' + klon.outerHTML.replace(/^<div class="kg80">/, '<div class="kg80">') + '</div>' +
+    '<script>window.addEventListener("load",function(){Promise.all([].map.call(document.images,function(i){return i.complete?1:new Promise(function(r){i.onload=i.onerror=r})})).then(function(){setTimeout(function(){window.focus();window.print()},400)})})<\/script></body></html>';
+  const w = window.open('', '_blank');
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); return; }
+  // Popup diblokir: pakai iframe tersembunyi
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(fr);
+  fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+  setTimeout(() => { try { fr.remove(); } catch (e) {} }, 60000);
+  toast('Jendela cetak diblokir peramban. Izinkan pop-up untuk situs ini bila pratinjau tidak muncul.', 'wn');
+}
+
 function cetakKartuPerKelas(kls) {
   const defaultKls = kls || (S.sw && S.sw.kelas) || '';
   go('kartuQr', { kelas: defaultKls }, d => {
@@ -1990,7 +2021,7 @@ function cetakKartuPerKelas(kls) {
           <small class="text-muted">Pilih kelas lalu cetak seluruh kartu tanda pelajar untuk kelas tersebut.</small>
         </div>
         <div class="d-flex gap-2">
-          <button type="button" class="btn-pri" onclick="window.print()"><i class="bi bi-printer-fill me-1"></i> Cetak Sekarang</button>
+          <button type="button" class="btn-pri" onclick="cetakKartuBersih(${jq(d.pilih)})"><i class="bi bi-printer-fill me-1"></i> Cetak Sekarang</button>
           <button type="button" class="btn-out" onclick="closeModal()">Tutup</button>
         </div>
       </div>
