@@ -43,7 +43,8 @@ function call(a, p, o) {
         if (r && r.expired) {
           out(1);
           toast(r.msg || 'Sesi berakhir, silakan masuk kembali.', 'err');
-          return no(new Error(r.msg || 'Sesi berakhir.'));
+          const ex = new Error(r.msg || 'Sesi berakhir.'); ex.expired = true;
+          return no(ex);
         }
         if (r && r.ok) return ok(r.data);
         let msg = (r && r.msg) || 'Gagal memproses permintaan.';
@@ -59,7 +60,8 @@ function call(a, p, o) {
         else if (e instanceof TypeError) msg = 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
         else msg = (e && e.message) || 'Koneksi ke server gagal.';
         if (!quiet) toast(msg, 'err');
-        no(new Error(msg));
+        const er = new Error(msg); er.net = !!(e && (e.name === 'AbortError' || e instanceof TypeError));
+        no(er);
       });
   });
 }
@@ -92,7 +94,7 @@ const RC_LS_MAX = 350000;               // batas ukuran per entri di localStorag
 const RC = { mem: new Map(), fly: new Map() };
 
 function rcKey(a, p) { return ((S.u && (S.u.id || S.u.username)) || '') + '|' + a + '|' + JSON.stringify(p || 0); }
-function rcGet(k) {
+function rcGet(k, maxAge) {
   let e = RC.mem.get(k);
   if (!e) {
     try {
@@ -100,7 +102,7 @@ function rcGet(k) {
       if (raw) { e = JSON.parse(raw); RC.mem.set(k, e); }
     } catch (x) {}
   }
-  return (e && Date.now() - e.t < RC_MAX_AGE) ? e : null;
+  return (e && Date.now() - e.t < (maxAge || RC_MAX_AGE)) ? e : null;
 }
 function rcSet(k, d) {
   const e = { t: Date.now(), d: d, j: JSON.stringify(d) };
@@ -118,7 +120,7 @@ function rcClear() {
 }
 // Aksi tulis -> hanya buang cache baca yang terpengaruh (halaman lain tetap instan)
 const RC_INV = {
-  scan: ['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran'], izinSakit: ['dashboard', 'rekap', 'peringkat'],
+  scan: ['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran'], absenCentang: ['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran'], izinSakit: ['dashboard', 'rekap', 'peringkat'],
   pelSimpan: ['pelList', 'rekapPelanggaran', 'dashboard'], pelHapus: ['pelList', 'rekapPelanggaran', 'dashboard'],
   prestasiSimpan: ['prestasiList', 'rekapPrestasi'], prestasiHapus: ['prestasiList', 'rekapPrestasi'],
   siswaSimpan: ['siswaList', 'siswaRingkas', 'kartuQr', 'dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'guruList', 'prestasiList', 'rekapPrestasi'],
@@ -197,7 +199,12 @@ const go = (a, p, f) => {
         }
       }).catch(e => { console.warn('Penyegaran latar belakang gagal (' + a + '):', e && e.message); });
     }
-    return call(a, p).then(d => { rcSet(k, d); return f(d); }).catch(failView);
+    return call(a, p).then(d => { rcSet(k, d); return f(d); }).catch(e => {
+      // Jaringan putus: tampilkan data terakhir yang tersimpan (berapa pun umurnya) agar aplikasi tetap bisa dipakai
+      const lama = e && e.net ? rcGet(k, Infinity) : null;
+      if (lama) { toast('Mode offline: menampilkan data tersimpan terakhir.', 'wn'); try { f(lama.d); } catch (x) { console.error(x); } return; }
+      failView(e);
+    });
   }
 
   // Aksi tulis: data berubah, buang semua cache baca
@@ -210,8 +217,9 @@ function prefetchJobs() {
   S.rk = S.rk || { bulan: bulanIni(), kelas: '', q: '' };
   S.rk_pel = S.rk_pel || { bulan: bulanIni(), kelas: '', q: '' };
   S.rk_pr = S.rk_pr || { bulan: bulanIni(), kelas: '', jenis: '', q: '' };
+  S.rkr = S.rkr || { bulan: bulanIni(), kelas: '' };
   const j = [['dashboard', 0], ['siswaRingkas', 0], ['hariGet', 0], ['siswaList', { q: '', kelas: '', status: '' }], ['guruList', 0], ['pelList', 0], ['prestasiList', 0],
-    ['rekap', S.rk], ['peringkat', { bulan: bulanIni() }], ['rekapPelanggaran', S.rk_pel], ['rekapPrestasi', S.rk_pr]];
+    ['rekap', S.rk], ['peringkat', S.rkr], ['rekapPelanggaran', S.rk_pel], ['rekapPrestasi', S.rk_pr]];
   if (admin) j.push(['akunList', 0], ['cfgGet', 0]);
   return j;
 }

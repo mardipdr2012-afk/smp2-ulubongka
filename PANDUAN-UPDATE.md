@@ -54,3 +54,23 @@ Perbarui KEDUANYA: frontend (git push) dan backend (tempel Kode.gs, lalu Deploy 
    Untuk menyusul data lama: di editor Apps Script jalankan `pindaiTerlambat` (hanya melapor jumlah), lalu `sinkronTerlambat` (menulis). Aman diulang. Default mulai awal bulan ini; ubah konstanta `SINKRON_DARI` bila perlu.
 3. **Dasboard**: kartu "Siswa Belum Scan Hari Ini" dengan tab Belum Datang / Belum Pulang, filter kelas, dan pencarian.
 Perbarui backend (Deploy → New version) DAN frontend (git push).
+
+## v3.3.0: Peringkat tercepat, Aplikasi HP (PWA), Absen Manual offline
+**Berkas frontend baru:** `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `js/pwa.js`. Semua harus berada di folder yang sama dengan `index.html` (bukan di dalam subfolder).
+
+### 1. Pasang di HP
+- **Android (Chrome):** buka situs, ketuk tombol unduh (⬇) di bar atas atau menu ⋮ → Instal aplikasi.
+- **iPhone (Safari):** Bagikan → Tambah ke Layar Utama.
+- Ikon bawaan adalah ikon QR+centang. Untuk memakai logo sekolah, ganti keempat berkas PNG ikon dengan logo (ukuran persis 192x192, 512x512, 512x512 dan 180x180), lalu push.
+
+### 2. Absen Manual (centang nama)
+Menu **Absen Manual**: pilih tanggal, sesi (datang/pulang), jam, kelas → centang siswa yang HADIR → Simpan & Kirim. Yang tidak dicentang = tidak masuk (Alpa otomatis pukul 15.00, atau langsung Alpa bila opsinya dicentang).
+- Saat jaringan putus, data **tersimpan di HP** (antrean) dan terkirim otomatis begitu jaringan kembali. Centang juga tersimpan sebagai draf sehingga aman bila HP mati.
+- Jam di atas batas masuk otomatis Terlambat dan masuk Rekap Pelanggaran. Untuk siswa yang terlambat, kirim terpisah dengan jam yang sesuai.
+- Agar bisa dipakai tanpa internet: **buka aplikasi sekali saat online** (daftar siswa tersimpan) dan **login masih berlaku** (8 jam). Login tidak bisa dilakukan saat offline.
+
+### 3. Peringkat
+Menu Peringkat kini diurutkan dari rata-rata jam datang tercepat (filter bulan dan kelas).
+
+### Pembaruan
+Backend: tempel `Kode.gs`, Deploy → Manage deployments → New version. Frontend: `git add .`, `git commit`, `git push`. Tutup dan buka lagi aplikasi terpasang bila belum berubah.

@@ -439,3 +439,15 @@ label{font-weight:600;font-size:13px;margin:12px 0 4px;display:block}
 }
 
 .badge-tu{background:rgba(245,158,11,.16);color:#B87405}
+
+/* ── PWA: penanda offline & Absen Manual ── */
+.netbar{position:fixed;top:0;left:0;right:0;z-index:200;display:none;align-items:center;gap:8px;justify-content:center;background:#B45309;color:#fff;font-size:12.5px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 6px;text-align:center;line-height:1.3}
+body.is-offline .top{top:30px}
+.ab-row{display:flex;align-items:center;gap:12px;padding:10px 4px;margin:0;border-bottom:1px solid var(--bd);cursor:pointer;font-weight:500}
+.ab-row input{width:22px;height:22px;flex:none;accent-color:var(--pri)}
+.ab-row small{display:block;color:var(--mut);font-weight:400}
+.ab-row.on{background:rgba(46,158,74,.10)}
+.ab-bar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom,0px));background:var(--card);border:1px solid var(--bd);border-radius:14px;box-shadow:0 -4px 16px rgba(30,58,95,.12);padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:5}
+@media(min-width:992px){.ab-bar{bottom:12px}}
+.rk-no{width:30px;height:30px;border-radius:50%;background:var(--cv);color:var(--mut);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
+.rk-no.rk-1{background:#FBBF24;color:#78350F}.rk-no.rk-2{background:#CBD5E1;color:#334155}.rk-no.rk-3{background:#FDBA74;color:#7C2D12}

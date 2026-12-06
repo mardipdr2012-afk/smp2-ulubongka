@@ -1,0 +1,22 @@
+{
+  "name": "Absen SMP Negeri 2 Ulubongka",
+  "short_name": "Absen SMPN2",
+  "description": "Portal presensi digital berbasis QR Code SMP Negeri 2 Ulubongka",
+  "id": "./",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0E243F",
+  "theme_color": "#0E243F",
+  "lang": "id",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scan QR", "short_name": "Scan", "url": "./?menu=scan", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] },
+    { "name": "Absen Manual (Centang)", "short_name": "Absen Manual", "url": "./?menu=absen", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] }
+  ]
+}

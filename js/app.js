@@ -108,6 +108,22 @@ function theme() {
     } catch (e) {}
   }
 }
+// Sesi disimpan juga di perangkat selama token masih berlaku (8 jam), supaya aplikasi terpasang bisa dibuka lagi saat jaringan mati.
+const SESS_KEY = 'smpn2_sess';
+function simpanSesi(t, u) {
+  try {
+    const p = JSON.parse(atob(String(t).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+    localStorage.setItem(SESS_KEY, JSON.stringify({ t: t, u: u, exp: p.exp || 0 }));
+  } catch (e) {}
+}
+function pulihSesi() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SESS_KEY) || 'null');
+    if (o && o.t && o.u && o.exp > Date.now()) return o;
+    localStorage.removeItem(SESS_KEY);
+  } catch (e) {}
+  return null;
+}
 const SafeStorage = {
   get(k) { try { return sessionStorage.getItem(k); } catch(e) { return null; } },
   set(k, v) { try { sessionStorage.setItem(k, v); } catch(e) {} },
@@ -218,7 +234,7 @@ function doLogin(e) {
       }
       S.t = d.token;
       S.u = d.user;
-      SafeStorage.set("smpn2_token", d.token); SafeStorage.set("smpn2_user", JSON.stringify(d.user));
+      SafeStorage.set("smpn2_token", d.token); SafeStorage.set("smpn2_user", JSON.stringify(d.user)); simpanSesi(d.token, d.user);
       if ($('pw')) $('pw').value = '';
       if (b) b.innerHTML = '<i class="bi bi-check-circle me-1"></i> Berhasil Masuk';
       start();
@@ -252,6 +268,7 @@ function out(silent) {
   toggleDrawer(false);
   stopCam(); closeModal();
   SafeStorage.remove("smpn2_token"); SafeStorage.remove("smpn2_user");
+  try { localStorage.removeItem(SESS_KEY); } catch (e) {}
   if (!silent && S.t) apiLogout(S.t);
   rcClear();
   resetFoto();
@@ -266,6 +283,7 @@ const NAV = {
   guru: [
     ['dash', 'Dasboard', 'speedometer2'],
     ['scan', 'Scan', 'qr-code-scan'],
+    ['absen', 'Absen Manual', 'card-checklist'],
     ['siswa', 'Data Siswa', 'people'],
     ['guru', 'Data Guru', 'person-badge'],
     ['rekap', 'Rekap Presensi', 'table'],
@@ -278,6 +296,7 @@ const NAV = {
   admin: [
     ['dash', 'Dasboard', 'speedometer2'],
     ['scan', 'Scan', 'qr-code-scan'],
+    ['absen', 'Absen Manual', 'card-checklist'],
     ['siswa', 'Data Siswa', 'people'],
     ['guru', 'Data Guru', 'person-badge'],
     ['akun', 'Kelola Akun', 'person-gear'],
@@ -324,7 +343,9 @@ function start() {
     }
     
     showApp();
-    nav(n[0][0]);
+    const mu = new URLSearchParams(location.search).get('menu');
+    nav(mu && PG[mu] && n.some(x => x[0] === mu) ? mu : n[0][0]);
+    abInit();
     prefetchApp();
     setTimeout(() => { if (S.t) muatFoto(); }, 1500);
   } catch (err) {
@@ -342,8 +363,12 @@ function start() {
 // Inisialisasi otomatis jika token tersimpan di sessionStorage
 function initSavedSession() {
   try {
-    const savedToken = SafeStorage.get('smpn2_token');
-    const savedUser = SafeStorage.get('smpn2_user');
+    let savedToken = SafeStorage.get('smpn2_token');
+    let savedUser = SafeStorage.get('smpn2_user');
+    if (!(savedToken && savedUser)) {
+      const ps = pulihSesi();
+      if (ps) { savedToken = ps.t; savedUser = JSON.stringify(ps.u); SafeStorage.set('smpn2_token', savedToken); SafeStorage.set('smpn2_user', savedUser); }
+    }
     if (savedToken && savedUser) {
       S.t = savedToken;
       S.u = JSON.parse(savedUser);
@@ -631,6 +656,36 @@ const PG = {
     `;
     loadAkun();
   },
+  absen() {
+    const iso = abIso();
+    const A = S.ab = S.ab || { tanggal: iso, sesi: 'masuk', kelas: '', jam: '', q: '', alpa: false, jamManual: false };
+    if (!A.tanggal || A.tanggal > iso) A.tanggal = iso;
+    if (!A.jam) A.jam = abJamDefault();
+    S.abSel = abdLoad();
+    $('view').innerHTML = `
+      <div class="cardx">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+          <div><h5 class="mb-0 fw-bold">Absen Manual (Centang Nama)</h5>
+          <small class="mut">Centang siswa yang <b>hadir</b>, lalu kirim sekali. Yang tidak dicentang berarti tidak masuk. Bisa diisi saat offline: tersimpan di HP dan terkirim otomatis saat jaringan baik.</small></div>
+          <span id="ab_net" class="bs"></span>
+        </div>
+        <div id="ab_info"></div>
+        <div class="row g-2">
+          <div class="col-6 col-md-3"><label for="ab_tgl" class="mb-1">Tanggal</label><input id="ab_tgl" type="date" class="form-control" value="${A.tanggal}" max="${iso}" onchange="abUbah('tanggal',this.value)"></div>
+          <div class="col-6 col-md-3"><label for="ab_sesi" class="mb-1">Sesi</label><select id="ab_sesi" class="form-select" onchange="abUbah('sesi',this.value)"><option value="masuk">Datang (masuk)</option><option value="pulang">Pulang</option></select></div>
+          <div class="col-6 col-md-3"><label for="ab_jam" class="mb-1">Jam dicatat</label><input id="ab_jam" type="time" class="form-control" value="${A.jam}" onchange="abUbah('jam',this.value)"></div>
+          <div class="col-6 col-md-3"><label for="ab_kelas" class="mb-1">Kelas</label><select id="ab_kelas" class="form-select" onchange="abUbah('kelas',this.value)"><option value="">Pilih kelas...</option></select></div>
+        </div>
+        <small class="mut d-block mt-2" id="ab_jamnote"></small>
+      </div>
+      <div id="ab_q"></div>
+      <div class="cardx" id="ab_box"><div class="text-center mut py-3">Pilih kelas untuk menampilkan daftar siswa.</div></div>
+      <div id="ab_hasil"></div>`;
+    $('ab_sesi').value = A.sesi;
+    abNet(); abNote(); abqRender(); abHasilRender();
+    go('siswaRingkas', 0, d => { if (S.curPage !== 'absen') return; S.rg = d || []; abIsiKelas(); abDaftar(); });
+    abMuatJadwal();
+  },
   scan() {
     $('view').innerHTML = `
       <div id="hbanner"></div>
@@ -816,15 +871,18 @@ const PG = {
     loadRekap();
   },
   rank() {
-    go('peringkat', { bulan: bulanIni() }, d => {
-      if (S.curPage !== 'rank') return;
-      const v = $('view');
-      if (!v) return;
-      d = d || { rajin: [], cepat: [] };
-      const t = (a, f) => `<div class="cardx"><div class="tw"><table class="tbl"><tbody>${(a || []).map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.nama)}<small>${esc(r.kelas)}</small></td><td>${f(r)}</td></tr>`).join('') || '<tr><td>Belum ada data.</td></tr>'}</tbody></table></div></div>`;
-      v.innerHTML = `<div class="row g-3"><div class="col-lg-6"><h6>Paling Rajin (persentase hadir)</h6>${t(d.rajin, r => r.pct + '%')}</div>
-      <div class="col-lg-6"><h6>Paling Cepat Datang (rata-rata jam)</h6>${t(d.cepat, r => hm(r.avg) + ' WITA')}</div></div>`;
-    });
+    const R = S.rkr = S.rkr || { bulan: bulanIni(), kelas: '' };
+    $('view').innerHTML = `
+      <div class="cardx">
+        <div class="mb-2"><h5 class="mb-0 fw-bold"><i class="bi bi-trophy-fill text-warning me-1"></i>Peringkat Kehadiran: Paling Cepat Datang</h5>
+        <small class="mut">Diurutkan dari rata-rata jam datang tercepat dalam satu bulan (berdasarkan scan masuk).</small></div>
+        <div class="row g-2">
+          <div class="col-6"><label for="rkr_b" class="mb-1">Bulan</label><input id="rkr_b" type="month" class="form-control" value="${R.bulan}" onchange="S.rkr.bulan=this.value;loadRank()"></div>
+          <div class="col-6"><label for="rkr_k" class="mb-1">Kelas</label><select id="rkr_k" class="form-select" onchange="S.rkr.kelas=this.value;loadRank()"><option value="">Semua Kelas</option></select></div>
+        </div>
+      </div>
+      <div id="rk_out"><div class="skl"></div></div>`;
+    loadRank();
   },
   pel() {
     $('view').innerHTML = `
@@ -940,6 +998,186 @@ function renderBelum() {
   }
   el.innerHTML = note + rows.map(r => `<div class="li py-2 gap-2"><div class="min-w-0"><b>${esc(r.nama)}</b><small>NIS ${esc(r.nis)}</small></div>
     <div class="text-end flex-shrink-0"><span class="bs mu">${esc(r.kelas)}</span>${tab === 'pulang' ? `<small>Datang ${esc(r.masuk)}</small>` : (r.st === 'Alpa' ? '<small class="text-danger">Alpa</small>' : '')}</div></div>`).join('');
+}
+
+function loadRank() {
+  go('peringkat', S.rkr, d => {
+    if (S.curPage !== 'rank') return;
+    const out = $('rk_out'); if (!out) return;
+    d = d || { cepat: [], kelas: [] };
+    const ks = $('rkr_k');
+    if (ks && ks.options.length <= 1 && d.kelas) { d.kelas.forEach(k => ks.add(new Option('Kelas ' + k, k))); ks.value = S.rkr.kelas; }
+    const rows = d.cepat || [];
+    const hint = d.minHari < d.minPengaturan ? `<div class="mut small mb-2"><i class="bi bi-info-circle me-1"></i>Syarat minimal ${d.minPengaturan} hari hadir diturunkan sementara menjadi ${d.minHari} hari karena data bulan ini masih sedikit.</div>` : '';
+    out.innerHTML = `<div class="cardx">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2"><b>Paling Cepat Datang — ${esc(formatBulanIndo(d.bulan))}</b><small class="mut">Min. ${d.minHari || 1} hari hadir • ${d.hari || 0} hari efektif</small></div>${hint}
+      ${rows.map((r, i) => `<div class="li gap-2"><div class="d-flex align-items-center gap-2 min-w-0"><span class="rk-no ${i < 3 ? 'rk-' + (i + 1) : ''}">${i + 1}</span><div class="min-w-0"><b class="d-block text-truncate">${esc(r.nama)}</b><small>Kelas ${esc(r.kelas)} • NIS ${esc(r.nis)}</small></div></div><div class="text-end flex-shrink-0"><b style="font-size:16px">${hm(r.avg)}</b> <span class="mut small">WITA</span><small>${r.hd} hari hadir • ${r.pct}%</small></div></div>`).join('') || '<div class="text-center mut py-4"><i class="bi bi-clock-history fs-1 d-block mb-2"></i>Belum ada data kehadiran pada periode ini.</div>'}
+    </div>`;
+  });
+}
+
+// ── Absen Manual bercentang (aman offline) ──
+// Alur: guru mencentang siswa yang HADIR -> disimpan dulu di HP (antrean) -> dikirim SEKALI ke server saat jaringan baik. Yang tidak dicentang = tidak masuk.
+const ABQ_KEY = 'smpn2_abq', ABD = 'smpn2_abd:', ABJ = 'smpn2_jadwal';
+const abIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function abqGet() { try { return JSON.parse(localStorage.getItem(ABQ_KEY) || '[]') || []; } catch (e) { return []; } }
+function abqSet(a) {
+  try { localStorage.setItem(ABQ_KEY, JSON.stringify(a)); } catch (e) { toast('Penyimpanan perangkat penuh. Kosongkan ruang lalu coba lagi.', 'err'); }
+  abqRender();
+}
+const abdKey = () => ABD + S.ab.tanggal + '|' + S.ab.sesi + '|' + S.ab.kelas;
+function abdLoad() { try { return new Set(JSON.parse(localStorage.getItem(abdKey()) || '[]')); } catch (e) { return new Set(); } }
+function abdSave() { try { const k = abdKey(); if (S.abSel.size) localStorage.setItem(k, JSON.stringify([...S.abSel])); else localStorage.removeItem(k); } catch (e) {} }
+function abJadwal() { try { return JSON.parse(localStorage.getItem(ABJ) || '{}') || {}; } catch (e) { return {}; } }
+const abJamDefault = () => { const j = abJadwal(); return S.ab.sesi === 'pulang' ? (j.jam_pulang_min || '13:30') : (j.jam_masuk || '07:15'); };
+function abMuatJadwal() {
+  call('jadwalInfo', { tanggal: S.ab.tanggal }, { silent: true }).then(d => {
+    if (!d) return;
+    try { localStorage.setItem(ABJ, JSON.stringify({ jam_masuk: d.jam_masuk, jam_pulang_min: d.jam_pulang_min })); } catch (e) {}
+    const inf = $('ab_info');
+    if (inf) inf.innerHTML = d.aktif === false ? `<div class="alert alert-warning py-2 small mb-2"><i class="bi bi-calendar-x me-1"></i>Tanggal ini libur (${esc(d.ket)}). Absen tidak dapat disimpan.</div>` : '';
+    if (!S.ab.jamManual) { S.ab.jam = abJamDefault(); const el = $('ab_jam'); if (el) el.value = S.ab.jam; }
+    abNote();
+  }).catch(() => {});
+}
+function abNote() {
+  const el = $('ab_jamnote'); if (!el) return;
+  const j = abJadwal();
+  el.innerHTML = S.ab.sesi === 'pulang'
+    ? 'Siswa yang dicentang dicatat <b>pulang</b> pada jam di atas (hanya siswa yang sudah tercatat datang).'
+    : `Siswa yang dicentang dicatat <b>datang</b> pukul jam di atas. Jam lewat batas masuk (${esc(j.jam_masuk || '07:15')}) otomatis <b>Terlambat</b> dan masuk Rekap Pelanggaran. Untuk siswa yang terlambat, kirim terpisah dengan jam yang sesuai.`;
+}
+function abNet() {
+  const el = $('ab_net'); if (!el) return;
+  const off = navigator.onLine === false;
+  el.className = 'bs ' + (off ? 'wn' : 'ok');
+  el.innerHTML = off ? '<i class="bi bi-wifi-off"></i>Offline' : '<i class="bi bi-wifi"></i>Online';
+}
+function abIsiKelas() {
+  const k = $('ab_kelas'); if (!k) return;
+  const ks = [...new Set((S.rg || []).map(x => x.kelas).filter(Boolean))].sort();
+  k.innerHTML = '<option value="">Pilih kelas...</option>' + ks.map(x => `<option value="${esc(x)}"${S.ab.kelas === x ? ' selected' : ''}>Kelas ${esc(x)}</option>`).join('');
+}
+function abUbah(k, v) {
+  const A = S.ab;
+  if (k === 'jam') { A.jam = v; A.jamManual = true; return; }
+  if (k === 'tanggal') {
+    const iso = abIso(); A.tanggal = (!v || v > iso) ? iso : v; if ($('ab_tgl')) $('ab_tgl').value = A.tanggal;
+    if (!A.jamManual) { A.jam = abJamDefault(); if ($('ab_jam')) $('ab_jam').value = A.jam; }
+    abMuatJadwal();
+  } else if (k === 'sesi') {
+    A.sesi = v; if (!A.jamManual) { A.jam = abJamDefault(); if ($('ab_jam')) $('ab_jam').value = A.jam; }
+    abNote();
+  } else if (k === 'kelas') A.kelas = v;
+  S.abSel = abdLoad();
+  abDaftar();
+}
+function abSiswaKelas() { return (S.rg || []).filter(x => x.kelas === S.ab.kelas).sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id')); }
+function abDaftar() {
+  const box = $('ab_box'); if (!box) return;
+  const A = S.ab;
+  if (!A.kelas) { box.innerHTML = '<div class="text-center mut py-3">Pilih kelas untuk menampilkan daftar siswa.</div>'; return; }
+  if (!abSiswaKelas().length) { box.innerHTML = '<div class="text-center mut py-3">Belum ada data siswa tersimpan. Buka sekali saat online agar daftar siswa tersimpan di HP.</div>'; return; }
+  box.innerHTML = `
+    <div class="row g-2 align-items-center mb-2">
+      <div class="col-12 col-md-6"><input id="ab_q_in" class="form-control" placeholder="Cari nama / NIS..." value="${esc(A.q || '')}" oninput="S.ab.q=this.value;abList()"></div>
+      <div class="col-12 col-md-6 d-flex gap-2 justify-content-md-end"><button type="button" class="btn-out" onclick="abSemua(true)"><i class="bi bi-check2-all"></i> Centang semua</button><button type="button" class="btn-out" onclick="abSemua(false)">Kosongkan</button></div>
+    </div>
+    <div id="ab_list"></div>
+    <div class="form-check mt-3${A.sesi === 'pulang' ? ' d-none' : ''}"><input class="form-check-input" type="checkbox" id="ab_alpa"${A.alpa ? ' checked' : ''} onchange="S.ab.alpa=this.checked;abHitung()"><label class="form-check-label fw-normal" for="ab_alpa">Yang <b>tidak dicentang</b> langsung dicatat <b>Alpa</b> (bila tidak dipilih, dicatat Alpa otomatis pukul 15.00)</label></div>
+    <div class="ab-bar mt-3"><div><b id="ab_cnt"></b><small class="mut d-block" id="ab_cnt2"></small></div><button type="button" class="btn-pri" onclick="abKirim()"><i class="bi bi-send-fill"></i> Simpan &amp; Kirim</button></div>`;
+  abList();
+}
+function abList() {
+  const el = $('ab_list'); if (!el) return;
+  const q = String(S.ab.q || '').toLowerCase().trim();
+  const rows = abSiswaKelas().filter(x => !q || String(x.nama).toLowerCase().includes(q) || String(x.nis).includes(q));
+  el.innerHTML = rows.map(x => { const on = S.abSel.has(x.id); return `<label class="ab-row${on ? ' on' : ''}"><input type="checkbox" value="${esc(x.id)}"${on ? ' checked' : ''} onchange="abToggle(this)"><span><b>${esc(x.nama)}</b><small>NIS ${esc(x.nis)}</small></span></label>`; }).join('') || '<div class="mut text-center py-3">Tidak ada siswa yang cocok.</div>';
+  abHitung();
+}
+function abToggle(cb) {
+  if (cb.checked) S.abSel.add(cb.value); else S.abSel.delete(cb.value);
+  const r = cb.closest('.ab-row'); if (r) r.classList.toggle('on', cb.checked);
+  abdSave(); abHitung();
+}
+function abSemua(on) {
+  const q = String(S.ab.q || '').toLowerCase().trim();
+  abSiswaKelas().filter(x => !q || String(x.nama).toLowerCase().includes(q) || String(x.nis).includes(q)).forEach(x => { if (on) S.abSel.add(x.id); else S.abSel.delete(x.id); });
+  abdSave(); abList();
+}
+function abHitung() {
+  const tot = abSiswaKelas().length, n = abSiswaKelas().filter(x => S.abSel.has(x.id)).length;
+  if ($('ab_cnt')) $('ab_cnt').textContent = n + ' dicentang dari ' + tot + ' siswa';
+  if ($('ab_cnt2')) $('ab_cnt2').textContent = S.ab.sesi === 'pulang' ? 'Tidak dicentang: tidak dicatat pulang.' : ((tot - n) + ' tidak dicentang → ' + (S.ab.alpa ? 'dicatat Alpa' : 'tidak dicatat (Alpa otomatis 15.00)'));
+}
+function abKirim() {
+  const A = S.ab, ids = abSiswaKelas().filter(x => S.abSel.has(x.id)).map(x => x.id);
+  if (!A.kelas) return toast('Pilih kelas terlebih dahulu.', 'err');
+  if (!/^\d{2}:\d{2}$/.test(A.jam || '')) return toast('Isi jam yang valid.', 'err');
+  if (!ids.length && !(A.alpa && A.sesi === 'masuk')) return toast('Belum ada siswa yang dicentang.', 'err');
+  const tot = abSiswaKelas().length, sesi = A.sesi === 'pulang' ? 'PULANG' : 'DATANG';
+  if (!confirm('Kirim absen ' + sesi + ' kelas ' + A.kelas + ' (' + A.tanggal + ' pukul ' + A.jam + ')?\n\n' + ids.length + ' siswa dicentang (hadir)\n' + (tot - ids.length) + ' siswa tidak dicentang' + (A.sesi === 'masuk' && A.alpa ? ' → dicatat ALPA' : ' → tidak dicatat'))) return;
+  const batch = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'b' + Date.now() + Math.random().toString(36).slice(2, 8);
+  // Simpan dulu di HP: aman dari mati lampu / sinyal hilang. Pengiriman dilakukan setelahnya.
+  abqSet(abqGet().concat([{ batch, n: ids.length, ts: Date.now(), oleh: (S.u && S.u.nama) || '', payload: { batch, tanggal: A.tanggal, sesi: A.sesi, jam: A.jam, kelas: A.kelas, hadir: ids, alpa: !!(A.alpa && A.sesi === 'masuk') } }]));
+  S.abSel = new Set(); abdSave(); abList();
+  toast(navigator.onLine === false ? 'Tersimpan di HP. Akan dikirim otomatis saat jaringan kembali.' : 'Tersimpan. Mengirim ke server...', navigator.onLine === false ? 'wn' : 'ok');
+  flushAbsen(true);
+}
+function abqHapus(batch) {
+  if (!confirm('Hapus absen yang belum terkirim ini dari HP? Tindakan ini tidak dapat dibatalkan.')) return;
+  abqSet(abqGet().filter(x => x.batch !== batch));
+}
+function abqRender() {
+  const el = $('ab_q'); if (!el) return;
+  const q = abqGet();
+  if (!q.length) { el.innerHTML = ''; return; }
+  const tunggu = q.filter(x => !x.error).length;
+  el.innerHTML = `<div class="cardx" style="border-color:rgba(245,158,11,.6);background:rgba(245,158,11,.08)">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-1"><b><i class="bi bi-cloud-upload me-1 text-warning"></i>Menunggu dikirim (${q.length})</b>${tunggu ? '<button type="button" class="btn-pri btn-sm" onclick="flushAbsen(true)"><i class="bi bi-send"></i> Kirim sekarang</button>' : ''}</div>
+    ${q.map(x => `<div class="li py-2 gap-2"><div class="min-w-0"><b>Kelas ${esc(x.payload.kelas)}</b> • ${x.payload.sesi === 'pulang' ? 'Pulang' : 'Datang'} ${esc(x.payload.jam)}<small>${esc(hariTgl(x.payload.tanggal))} • ${x.n} siswa dicentang${x.error ? ' • <span class="text-danger">Ditolak server: ' + esc(x.error) + '</span>' : ' • menunggu jaringan'}</small></div><button type="button" class="btn-out text-danger py-1 px-2" style="min-height:34px" title="Hapus" onclick="abqHapus(${jq(x.batch)})"><i class="bi bi-trash"></i></button></div>`).join('')}
+  </div>`;
+}
+function abHasilRender() {
+  const el = $('ab_hasil'); if (!el) return;
+  el.innerHTML = (S.abHasil || []).map(h => `<div class="cardx" style="border-color:rgba(46,158,74,.5)"><b><i class="bi bi-check-circle-fill text-success me-1"></i>Terkirim: Kelas ${esc(h.kelas)} • ${h.sesi === 'pulang' ? 'Pulang' : 'Datang'} ${esc(h.jam)}</b>
+    <div class="small mt-1">${h.tercatat} tercatat${h.terlambat ? ' • ' + h.terlambat + ' terlambat (masuk Rekap Pelanggaran)' : ''}${h.alpa ? ' • ' + h.alpa + ' Alpa' : ''}${h.dilewati.length ? ' • ' + h.dilewati.length + ' dilewati' : ''}</div>
+    ${h.dilewati.length ? '<small class="mut d-block mt-1">Dilewati: ' + h.dilewati.slice(0, 8).map(d => esc(d.nama) + ' (' + esc(d.alasan) + ')').join('; ') + (h.dilewati.length > 8 ? '; ...' : '') + '</small>' : ''}</div>`).join('');
+}
+let _abBusy = false, _abTimer = null;
+function flushAbsen(manual) {
+  if (_abBusy || !S.t) return Promise.resolve();
+  const q = abqGet().filter(x => !x.error);
+  if (!q.length) { abqRender(); return Promise.resolve(); }
+  if (navigator.onLine === false) { if (manual) toast('Masih offline. Absen tersimpan dan akan dikirim otomatis.', 'wn'); return Promise.resolve(); }
+  _abBusy = true;
+  const it = q[0];
+  return call('absenCentang', it.payload, { silent: true }).then(r => {
+    abqSet(abqGet().filter(x => x.batch !== it.batch));
+    rcInvalidateWrite('absenCentang');
+    S.abHasil = [Object.assign({ kelas: it.payload.kelas, sesi: it.payload.sesi, jam: it.payload.jam }, r)].concat(S.abHasil || []).slice(0, 4);
+    abHasilRender();
+    toast('Absen kelas ' + it.payload.kelas + ' terkirim: ' + r.tercatat + ' siswa tercatat' + (r.terlambat ? ', ' + r.terlambat + ' terlambat' : '') + '.', 'ok');
+    _abBusy = false;
+    return flushAbsen();
+  }).catch(e => {
+    _abBusy = false;
+    if (e && e.expired) return;                       // sesi habis: data tetap aman di HP, masuk lagi lalu terkirim otomatis
+    if (e && e.net) { if (manual) toast('Jaringan belum stabil. Akan dicoba lagi otomatis.', 'wn'); return; }
+    const all = abqGet(), x = all.find(y => y.batch === it.batch);
+    if (x) { x.error = (e && e.message) || 'Ditolak server'; abqSet(all); }
+    toast('Absen kelas ' + it.payload.kelas + ' ditolak: ' + ((e && e.message) || 'kesalahan'), 'err');
+    return flushAbsen();
+  });
+}
+// Pengiriman ulang otomatis: saat jaringan kembali, saat aplikasi dibuka, dan tiap 30 detik bila masih ada antrean
+function abInit() {
+  if (window._abInit) { flushAbsen(); return; }
+  window._abInit = true;
+  window.addEventListener('online', () => { abNet(); flushAbsen(); });
+  window.addEventListener('offline', abNet);
+  _abTimer = setInterval(() => { if (S.t && abqGet().some(x => !x.error)) flushAbsen(); }, 30000);
+  setTimeout(flushAbsen, 1500);
 }
 
 //  Scan QR (kamera multi-perangkat + file + manual) 
@@ -1604,7 +1842,7 @@ function cariLokal(q) {
   return (S.rg || []).filter(x => (x.nama || '').toLowerCase().includes(q) || (x.nis || '').includes(q) || (x.nisn && x.nisn.includes(q))).slice(0, 8);
 }
 function muatRingkas() {
-  const k = rcKey('siswaRingkas', 0), h = rcGet(k);
+  const k = rcKey('siswaRingkas', 0), h = rcGet(k, Infinity);
   if (h) S.rg = h.d;
   if (h && Date.now() - h.t < RC_FRESH) return Promise.resolve();
   return rcFetch('siswaRingkas', 0, k).then(e => { S.rg = e.d; }).catch(() => {});
