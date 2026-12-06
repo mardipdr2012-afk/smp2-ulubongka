@@ -437,3 +437,5 @@ label{font-weight:600;font-size:13px;margin:12px 0 4px;display:block}
   .kg80{grid-template-columns:repeat(2,85.6mm);gap:3mm;justify-content:center}
   .kc80{margin:0!important;box-shadow:none!important}
 }
+
+.badge-tu{background:rgba(245,158,11,.16);color:#B87405}

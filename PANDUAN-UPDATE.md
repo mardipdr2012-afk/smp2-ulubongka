@@ -42,3 +42,15 @@ Di dialog cetak browser: Scale 100%, kertas A4, matikan "Headers and footers". H
 ## v3.1.1: Cetak kartu lewat jendela bersih
 Tombol "Cetak Sekarang" pada Cetak Kartu Per Kelas kini membuka jendela baru berisi kartu saja, lalu dialog cetak muncul otomatis.
 Bila peramban memblokir pop-up, izinkan pop-up untuk situs ini (ikon di sisi kanan bilah alamat). Hanya `index.html`, `css/style.css`, `js/app.js` yang berubah.
+
+## v3.1.2: Perbaikan "Batas waktu penguncian habis" saat scan QR
+- Frontend: scan kamera kini dikirim satu per satu, kartu yang sama diabaikan 8 detik (input manual tidak dibatasi).
+- Backend (`Kode.gs`): penulisan Log dikeluarkan dari dalam kunci; pesan error kunci diganti pesan yang mudah dipahami.
+Perbarui KEDUANYA: frontend (git push) dan backend (tempel Kode.gs, lalu Deploy → Manage deployments → New version).
+
+## v3.2.0: Peran TU, Terlambat otomatis, Daftar belum scan
+1. **Peran TU** di Kelola Akun (hak akses sama dengan Guru, tanpa menu admin). Jabatan Data Guru ditambah Kepala TU / Staf TU / Operator / Pustakawan.
+2. **Terlambat otomatis**: siswa yang scan masuk terlambat langsung dicatat di Rekap Pelanggaran (jenis "Terlambat", satu kali per siswa per hari).
+   Untuk menyusul data lama: di editor Apps Script jalankan `pindaiTerlambat` (hanya melapor jumlah), lalu `sinkronTerlambat` (menulis). Aman diulang. Default mulai awal bulan ini; ubah konstanta `SINKRON_DARI` bila perlu.
+3. **Dasboard**: kartu "Siswa Belum Scan Hari Ini" dengan tab Belum Datang / Belum Pulang, filter kelas, dan pencarian.
+Perbarui backend (Deploy → New version) DAN frontend (git push).

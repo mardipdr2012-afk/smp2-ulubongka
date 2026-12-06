@@ -315,8 +315,8 @@ function start() {
           </div>
           <div class="min-w-0 flex-grow-1">
             <div class="fw-bold text-truncate text-white" style="font-size:13px">${esc(S.u.nama || S.u.username)}</div>
-            <span class="badge-role ${role === 'admin' ? 'badge-admin' : 'badge-guru'}" style="font-size:10px">
-              ${role === 'admin' ? 'Administrator' : 'Guru / Staf'}
+            <span class="badge-role ${role === 'admin' ? 'badge-admin' : (S.u.peran === 'TU' ? 'badge-tu' : 'badge-guru')}" style="font-size:10px">
+              ${role === 'admin' ? 'Administrator' : (S.u.peran === 'TU' ? 'Tata Usaha (TU)' : 'Guru')}
             </span>
           </div>
         </div>
@@ -535,7 +535,7 @@ const PG = {
         <div class="row g-2 align-items-end mt-2">
           <div class="col-12 col-md-7"><label class="mb-1" for="gr_q">Cari Nama / NIP / Jabatan</label><input id="gr_q" class="form-control" placeholder="Ketik nama, NIP, atau jabatan..." oninput="filterGuru()"></div>
           <div class="col-12 col-md-5"><label class="mb-1" for="gr_f">Filter Peran</label>
-            <select id="gr_f" class="form-select" onchange="filterGuru()"><option value="">Semua</option><option value="wk">Wali Kelas</option><option value="wm">Guru Wali</option><option value="no">Bukan Wali</option></select></div>
+            <select id="gr_f" class="form-select" onchange="filterGuru()"><option value="">Semua</option><option value="wk">Wali Kelas</option><option value="wm">Guru Wali</option><option value="no">Bukan Wali</option><option value="tu">Tata Usaha (TU)</option></select></div>
         </div>
       </div>
       <div id="gr_kpi"></div>
@@ -620,7 +620,8 @@ const PG = {
             <select id="ak_p" class="form-select" onchange="filterAkun()">
               <option value="">Semua Peran</option>
               <option value="Admin">Administrator</option>
-              <option value="Guru">Guru / Staf</option>
+              <option value="Guru">Guru</option>
+              <option value="TU">Tata Usaha (TU)</option>
             </select>
           </div>
         </div>
@@ -676,8 +677,8 @@ const PG = {
         <div class="text-start border-top pt-3 mt-3">
           <label for="mk" class="mb-1">Atau masukkan NIS / Kode QR siswa secara manual:</label>
           <div class="d-flex gap-2 flex-column flex-sm-row">
-            <input id="mk" class="form-control" autocomplete="off" placeholder="Ketik NIS lalu tekan Enter..." onkeydown="if(event.key==='Enter')sendCode(this.value)">
-            <button class="btn-pri text-nowrap" onclick="sendCode($('mk').value)"><i class="bi bi-send-fill me-1"></i> Kirim</button>
+            <input id="mk" class="form-control" autocomplete="off" placeholder="Ketik NIS lalu tekan Enter..." onkeydown="if(event.key==='Enter')sendCode(this.value,true)">
+            <button class="btn-pri text-nowrap" onclick="sendCode($('mk').value,true)"><i class="bi bi-send-fill me-1"></i> Kirim</button>
           </div>
         </div>
         <div class="text-start border-top pt-3 mt-3">
@@ -754,11 +755,13 @@ const PG = {
         `;
 
         const liburBanner = d.libur ? `<div class="cardx mb-3" style="background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5)"><b><i class="bi bi-calendar-x me-1 text-warning"></i>Hari ini libur: ${esc(d.libur)}</b><div class="mut small">Presensi tidak dicatat dan siswa tidak ditandai Alpa.</div></div>` : '';
-        $('view').innerHTML = heroBanner + liburBanner + kpi([['Hadir Tepat Waktu', c.Hadir || 0], ['Terlambat', c.Terlambat || 0], ['Belum Scan', belum], ['Pelanggaran Bulan Ini', pel]]) +
+        $('view').innerHTML = heroBanner + liburBanner + kpi([['Hadir Tepat Waktu', c.Hadir || 0], ['Terlambat', c.Terlambat || 0], ['Belum Scan', belum], ['Pelanggaran Bulan Ini', pel]]) + belumCardHtml(d) +
         `<div class="row g-3"><div class="col-lg-8"><div class="cardx"><b>Tren Kehadiran 14 Hari</b><div style="position:relative;height:clamp(150px,24vh,210px);margin-top:8px"><canvas id="ch" aria-label="Grafik tren kehadiran"></canvas></div></div></div>
         <div class="col-lg-4"><div class="cardx"><b>Per Kelas Hari Ini</b>${Object.keys(per).sort().map(k => { const o = per[k] || { masuk: 0, total: 0 }, q = o.total ? Math.round(o.masuk / o.total * 100) : 0; return `<div class="my-2"><div class="d-flex justify-content-between"><span>${esc(k)}</span><span>${o.masuk}/${o.total} (${q}%)</span></div><div class="prog"><i style="width:${q}%"></i></div></div>`; }).join('') || '<div class="text-muted small py-2">Belum ada data kelas hari ini.</div>'}</div></div></div>
         <div class="cardx ins"><b><i class="bi bi-stars"></i> Analisis Otomatis</b><p class="mb-0">Hari ini ${m} dari ${total} siswa (${p}%) sudah scan masuk, ${c.Terlambat || 0} di antaranya terlambat. ${belum > total * .1 ? 'Masih ' + belum + ' siswa belum scan, perlu dicek.' : 'Tingkat kehadiran terpantau baik.'}</p></div>`;
         
+        S.dbl = { datang: d.belumDatang || [], pulang: d.belumPulang || [], pulangMin: d.pulangMin || '' };
+        renderBelum();
         if (typeof Chart !== 'undefined' && $('ch')) {
           try {
             Chart.defaults.color = getComputedStyle(document.documentElement).getPropertyValue('--mut');
@@ -904,6 +907,41 @@ const PG = {
   }
 };
 
+// ── Dasboard: daftar siswa yang belum scan datang / belum scan pulang ──
+function belumCardHtml(d) {
+  if (!d || d.libur) return '';
+  const kelas = Object.keys(d.per || {}).sort();
+  return `<div class="cardx" id="bl_card">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <b><i class="bi bi-person-x me-1 text-warning"></i>Siswa Belum Scan Hari Ini</b>
+      <select id="bl_k" class="form-select form-select-sm w-auto" aria-label="Filter kelas" onchange="S.dbK=this.value;renderBelum()">
+        <option value="">Semua Kelas</option>${kelas.map(k => `<option value="${esc(k)}"${S.dbK === k ? ' selected' : ''}>Kelas ${esc(k)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="seg mb-2"><button type="button" id="bl_t1" onclick="S.dbT='datang';renderBelum()">Belum Datang</button><button type="button" id="bl_t2" onclick="S.dbT='pulang';renderBelum()">Belum Pulang</button></div>
+    <input id="bl_q" class="form-control form-control-sm mb-2" placeholder="Cari nama atau NIS..." value="${esc(S.dbQ || '')}" oninput="S.dbQ=this.value;renderBelum()">
+    <div id="bl_list" style="max-height:340px;overflow-y:auto"></div>
+  </div>`;
+}
+function renderBelum() {
+  const el = $('bl_list'); if (!el) return;
+  const D = S.dbl || { datang: [], pulang: [], pulangMin: '' };
+  const tab = S.dbT === 'pulang' ? 'pulang' : 'datang', k = S.dbK || '', q = String(S.dbQ || '').toLowerCase().trim();
+  const t1 = $('bl_t1'), t2 = $('bl_t2');
+  if (t1) { t1.className = tab === 'datang' ? 'on' : ''; t1.textContent = 'Belum Datang (' + D.datang.length + ')'; }
+  if (t2) { t2.className = tab === 'pulang' ? 'on' : ''; t2.textContent = 'Belum Pulang (' + D.pulang.length + ')'; }
+  const src = tab === 'datang' ? D.datang : D.pulang;
+  const rows = src.filter(r => (!k || r.kelas === k) && (!q || String(r.nama).toLowerCase().includes(q) || String(r.nis).includes(q)));
+  const note = tab === 'pulang' ? `<div class="mut small mb-1">Scan pulang dibuka pukul ${esc(D.pulangMin || '-')} WITA.</div>` : '';
+  if (!rows.length) {
+    el.innerHTML = note + (src.length ? '<div class="text-center mut py-3">Tidak ada yang cocok dengan filter.</div>'
+      : `<div class="text-center py-3" style="color:var(--ok)"><i class="bi bi-check-circle-fill me-1"></i>${tab === 'datang' ? 'Semua siswa sudah scan datang.' : 'Tidak ada siswa yang belum scan pulang.'}</div>`);
+    return;
+  }
+  el.innerHTML = note + rows.map(r => `<div class="li py-2 gap-2"><div class="min-w-0"><b>${esc(r.nama)}</b><small>NIS ${esc(r.nis)}</small></div>
+    <div class="text-end flex-shrink-0"><span class="bs mu">${esc(r.kelas)}</span>${tab === 'pulang' ? `<small>Datang ${esc(r.masuk)}</small>` : (r.st === 'Alpa' ? '<small class="text-danger">Alpa</small>' : '')}</div></div>`).join('');
+}
+
 //  Scan QR (kamera multi-perangkat + file + manual) 
 function beep() {
   try {
@@ -1019,7 +1057,7 @@ async function startCam(preferredId) {
     };
 
     const onScan = tx => {
-      if (S.last === tx && Date.now() - S.lt < 3000) return;
+      if (S.last === tx && Date.now() - S.lt < 8000) return;
       S.last = tx; S.lt = Date.now();
       beep();
       sendCode(tx);
@@ -1270,8 +1308,18 @@ function sendIzin() {
     toast(r.nama + ' tercatat ' + r.status, 'ok');
   }).catch(() => {});
 }
-function sendCode(k) {
+// Scan satu per satu: kamera bisa mendeteksi QR yang sama puluhan kali per detik. Tanpa antrean, permintaan menumpuk di server (rebutan kunci).
+const SCAN = { busy: false, q: [], recent: {} };
+function sendCode(k, manual) {
   k = String(k || '').trim(); if (!k) return;
+  const t = Date.now();
+  if (!manual && SCAN.recent[k] && t - SCAN.recent[k] < 8000) return; // kode yang sama baru saja diproses
+  if (SCAN.q.indexOf(k) >= 0) return;
+  if (SCAN.busy) { if (SCAN.q.length < 5) SCAN.q.push(k); return; }
+  jalankanScan(k);
+}
+function jalankanScan(k) {
+  SCAN.busy = true; SCAN.recent[k] = Date.now();
   call('scan', { kode: k }).then(r => {
     rcInvalidateWrite('scan');
     const l = $('sr'); if (!l) return;
@@ -1283,11 +1331,15 @@ function sendCode(k) {
         ${r.wa.sent ? '<span class="badge bg-success" style="font-size:10px"><i class="bi bi-check2-all me-1"></i>Terkirim Otomatis</span>' : ''}
       </div>
     ` : '';
-    l.insertAdjacentHTML('afterbegin', `<div class="cardx res"><i class="bi bi-check-circle-fill"></i><div class="flex-grow-1"><b>${esc(r.nama)}</b> <span class="mut">${esc(r.kelas)}</span><br>Scan ${r.jenis} ${jm(r.jam)} ${r.status ? bdg(r.status) : ''}${r.menit ? ' (+' + r.menit + ' menit)' : ''}${waHtml}</div></div>`);
+    l.insertAdjacentHTML('afterbegin', `<div class="cardx res"><i class="bi bi-check-circle-fill"></i><div class="flex-grow-1"><b>${esc(r.nama)}</b> <span class="mut">${esc(r.kelas)}</span><br>Scan ${r.jenis} ${jm(r.jam)} ${r.status ? bdg(r.status) : ''}${r.menit ? ' (+' + r.menit + ' menit)' : ''}${r.pelOtomatis ? '<div class="small text-danger mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Terlambat: otomatis tercatat di Rekap Pelanggaran</div>' : ''}${waHtml}</div></div>`);
     while (l.children.length > 8) l.lastChild.remove();
     if ($('mk')) $('mk').value = '';
     toast(r.nama + ' tercatat ' + r.jenis + (r.wa && r.wa.url ? ' • Notifikasi WA siap dikirim' : ''), 'ok');
-  }).catch(() => {});
+  }).catch(() => {}).then(() => {
+    SCAN.busy = false;
+    const n = SCAN.q.shift();
+    if (n) jalankanScan(n);
+  });
 }
 
 //  Rekap & pelanggaran 
@@ -1988,7 +2040,7 @@ function cetakKartuBersih(kelas) {
     if (!src && im && im.src) src = im.src;
     baru[i].innerHTML = src ? '<img src="' + src + '" alt="">' : '';
   });
-  const css = new URL('css/style.css?v=3.1.1', location.href).href;
+  const css = new URL('css/style.css?v=3.2.0', location.href).href;
   const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Pelajar Kelas ' + esc(kelas || '') + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">' +
     '<link rel="stylesheet" href="' + css + '">' +
@@ -2858,7 +2910,7 @@ function filterGuru() {
   const q = $('gr_q') ? $('gr_q').value.trim().toLowerCase() : '', f = $('gr_f') ? $('gr_f').value : '';
   renderGuruList(_allGuru.filter(g =>
     (!q || (g.nama || '').toLowerCase().includes(q) || (g.nip || '').includes(q) || (g.jabatan || '').toLowerCase().includes(q)) &&
-    (!f || (f === 'wk' && g.waliKelas) || (f === 'wm' && g.waliMurid) || (f === 'no' && !g.waliKelas && !g.waliMurid))));
+    (!f || (f === 'wk' && g.waliKelas) || (f === 'wm' && g.waliMurid) || (f === 'no' && !g.waliKelas && !g.waliMurid) || (f === 'tu' && /tata usaha|\btu\b|operator|pustakawan/i.test(g.jabatan || '')))));
 }
 function guruFotoHtml(g, w, h) {
   return `<div style="width:${w}px;height:${h}px;border-radius:4px;overflow:hidden;flex-shrink:0;background:#f1f5f9;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center">${g.foto ? `<img src="${esc(g.foto)}" alt="${esc(g.nama)}" style="width:100%;height:100%;object-fit:cover">` : '<i class="bi bi-person-fill text-muted" style="font-size:20px"></i>'}</div>`;
@@ -2952,7 +3004,7 @@ function formGuru(id) {
       </div>
       <label for="fg_jab">Jabatan</label>
       <input id="fg_jab" class="form-control" list="fg_jab_list" maxlength="80" value="${esc(g.jabatan || '')}" placeholder="Contoh: Guru Mata Pelajaran">
-      <datalist id="fg_jab_list"><option value="Kepala Sekolah"><option value="Wakil Kepala Sekolah"><option value="Guru Mata Pelajaran"><option value="Guru Kelas"><option value="Guru BK"><option value="Staf Tata Usaha"></datalist>
+      <datalist id="fg_jab_list"><option value="Kepala Sekolah"><option value="Wakil Kepala Sekolah"><option value="Guru Mata Pelajaran"><option value="Guru Kelas"><option value="Guru BK"><option value="Kepala Tata Usaha"><option value="Staf Tata Usaha (TU)"><option value="Operator Sekolah"><option value="Pustakawan"></datalist>
 
       <div class="row g-2">
         <div class="col-12 col-sm-6"><label for="fg_wk">Wali Kelas?</label>
@@ -3045,15 +3097,17 @@ function loadAkun() {
     const total = _allAkunRows.length;
     const adminCount = _allAkunRows.filter(r => r.peran === 'Admin').length;
     const guruCount = _allAkunRows.filter(r => r.peran === 'Guru').length;
+    const tuCount = _allAkunRows.filter(r => r.peran === 'TU').length;
     const aktifCount = _allAkunRows.filter(r => r.status === 'Aktif').length;
 
     const kpiEl = $('ak_kpi');
     if (kpiEl) {
       kpiEl.innerHTML = `<div class="row g-2 mb-3">
-        <div class="col-6 col-md-3"><div class="cardx mb-0 text-center"><small class="mut">Total Akun</small><b>${total}</b></div></div>
-        <div class="col-6 col-md-3"><div class="cardx mb-0 text-center"><small class="mut">Administrator</small><b style="color:var(--pri)">${adminCount}</b></div></div>
-        <div class="col-6 col-md-3"><div class="cardx mb-0 text-center"><small class="mut">Guru / Staf</small><b>${guruCount}</b></div></div>
-        <div class="col-6 col-md-3"><div class="cardx mb-0 text-center"><small class="mut">Akun Aktif</small><b style="color:var(--ok)">${aktifCount}</b></div></div>
+        <div class="col-6 col"><div class="cardx mb-0 text-center"><small class="mut">Total Akun</small><b>${total}</b></div></div>
+        <div class="col-6 col"><div class="cardx mb-0 text-center"><small class="mut">Administrator</small><b style="color:var(--pri)">${adminCount}</b></div></div>
+        <div class="col-6 col"><div class="cardx mb-0 text-center"><small class="mut">Guru</small><b>${guruCount}</b></div></div>
+        <div class="col-6 col"><div class="cardx mb-0 text-center"><small class="mut">Tata Usaha (TU)</small><b style="color:#B87405">${tuCount}</b></div></div>
+        <div class="col-6 col"><div class="cardx mb-0 text-center"><small class="mut">Akun Aktif</small><b style="color:var(--ok)">${aktifCount}</b></div></div>
       </div>`;
     }
     filterAkun();
@@ -3093,8 +3147,8 @@ function renderAkunList(rows) {
                 <td><code>${esc(r.username)}</code></td>
                 <td>${esc(r.email) || '<span class="mut">-</span>'}</td>
                 <td>
-                  <span class="badge-role ${r.peran === 'Admin' ? 'badge-admin' : 'badge-guru'}">
-                    <i class="bi bi-${r.peran === 'Admin' ? 'shield-lock' : 'person'} me-1"></i>${esc(r.peran)}
+                  <span class="badge-role ${r.peran === 'Admin' ? 'badge-admin' : (r.peran === 'TU' ? 'badge-tu' : 'badge-guru')}">
+                    <i class="bi bi-${r.peran === 'Admin' ? 'shield-lock' : (r.peran === 'TU' ? 'briefcase' : 'person')} me-1"></i>${esc(r.peran)}
                   </span>
                 </td>
                 <td>
@@ -3126,8 +3180,8 @@ function renderAkunList(rows) {
         ${rows.map((r, i) => `
           <div class="mb-2 p-3 rounded-3 border" style="background:var(--card)">
             <div class="d-flex align-items-center justify-content-between mb-1">
-              <span class="badge-role ${r.peran === 'Admin' ? 'badge-admin' : 'badge-guru'}" style="font-size:10px">
-                <i class="bi bi-${r.peran === 'Admin' ? 'shield-lock' : 'person'} me-1"></i>${esc(r.peran)}
+              <span class="badge-role ${r.peran === 'Admin' ? 'badge-admin' : (r.peran === 'TU' ? 'badge-tu' : 'badge-guru')}" style="font-size:10px">
+                <i class="bi bi-${r.peran === 'Admin' ? 'shield-lock' : (r.peran === 'TU' ? 'briefcase' : 'person')} me-1"></i>${esc(r.peran)}
               </span>
               <span class="bs ${r.status === 'Aktif' ? 'ok' : 'er'}" style="font-size:10px;padding:2px 6px">
                 <i class="bi bi-${r.status === 'Aktif' ? 'check-circle-fill' : 'x-circle-fill'}"></i> ${esc(r.status)}
@@ -3176,7 +3230,8 @@ function bukaFormAkun(id, nama, username, email, peran, status, isMe) {
         <div class="col-6">
           <label for="fak_peran">Peran Akses <span class="text-danger">*</span></label>
           <select id="fak_peran" class="form-select"${isMe ? ' disabled' : ''}>
-            <option value="Guru"${peran !== 'Admin' ? ' selected' : ''}>Guru</option>
+            <option value="Guru"${peran !== 'Admin' && peran !== 'TU' ? ' selected' : ''}>Guru (mengajar mata pelajaran)</option>
+            <option value="TU"${peran === 'TU' ? ' selected' : ''}>Tata Usaha (TU)</option>
             <option value="Admin"${peran === 'Admin' ? ' selected' : ''}>Administrator</option>
           </select>
         </div>

@@ -118,7 +118,7 @@ function rcClear() {
 }
 // Aksi tulis -> hanya buang cache baca yang terpengaruh (halaman lain tetap instan)
 const RC_INV = {
-  scan: ['dashboard', 'rekap', 'peringkat'], izinSakit: ['dashboard', 'rekap', 'peringkat'],
+  scan: ['dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran'], izinSakit: ['dashboard', 'rekap', 'peringkat'],
   pelSimpan: ['pelList', 'rekapPelanggaran', 'dashboard'], pelHapus: ['pelList', 'rekapPelanggaran', 'dashboard'],
   prestasiSimpan: ['prestasiList', 'rekapPrestasi'], prestasiHapus: ['prestasiList', 'rekapPrestasi'],
   siswaSimpan: ['siswaList', 'siswaRingkas', 'kartuQr', 'dashboard', 'rekap', 'peringkat', 'pelList', 'rekapPelanggaran', 'guruList', 'prestasiList', 'rekapPrestasi'],
