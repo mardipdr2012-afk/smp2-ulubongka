@@ -1,5 +1,5 @@
 // Service Worker Absen SMPN 2 Ulubongka (PWA). VERSI di bawah diganti otomatis saat build rilis.
-const VER = '3.3.0';
+const VER = '3.4.0';
 const SHELL = 'absen-shell-' + VER, RUNTIME = 'absen-runtime-v1';
 const PRECACHE = [
   './', './index.html', './manifest.json',

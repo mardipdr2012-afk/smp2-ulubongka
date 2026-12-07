@@ -451,3 +451,15 @@ body.is-offline .top{top:30px}
 @media(min-width:992px){.ab-bar{bottom:12px}}
 .rk-no{width:30px;height:30px;border-radius:50%;background:var(--cv);color:var(--mut);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
 .rk-no.rk-1{background:#FBBF24;color:#78350F}.rk-no.rk-2{background:#CBD5E1;color:#334155}.rk-no.rk-3{background:#FDBA74;color:#7C2D12}
+
+/* ── Perbaikan tampilan HP (v3.4): cegah konten melebar melewati layar ── */
+.min-w-0{min-width:0}                                   /* dipakai di banyak kartu, sebelumnya tidak terdefinisi sehingga teks panjang tidak bisa mengecil */
+.main,.cardx,.li>div,.tw{min-width:0}
+.main{overflow-x:clip}
+.cardx{overflow-wrap:anywhere}
+.cardx.text-center>small{display:block}                 /* label kartu ringkasan: "Total Siswa" di atas angka, tidak menempel */
+.tw table{overflow-wrap:normal}
+@media(max-width:576px){
+  .li{gap:8px}
+  .modal-content{overflow-x:hidden}
+}

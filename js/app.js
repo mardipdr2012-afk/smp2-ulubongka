@@ -2278,7 +2278,7 @@ function cetakKartuBersih(kelas) {
     if (!src && im && im.src) src = im.src;
     baru[i].innerHTML = src ? '<img src="' + src + '" alt="">' : '';
   });
-  const css = new URL('css/style.css?v=3.2.0', location.href).href;
+  const css = new URL('css/style.css?v=3.4.0', location.href).href;
   const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Pelajar Kelas ' + esc(kelas || '') + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">' +
     '<link rel="stylesheet" href="' + css + '">' +
@@ -2513,7 +2513,7 @@ function loadSiswa() {
                   </div>
                   ${ttlTeks(r.tempat, r.tgl) ? `<div class="small text-muted mt-1"><i class="bi bi-calendar3 me-1"></i>${esc(ttlTeks(r.tempat, r.tgl))}</div>` : ''}
                   ${r.hp ? `<div class="mt-1"><a href="https://api.whatsapp.com/send?phone=${r.hp.replace(/\D/g, '').replace(/^0/, '62')}" target="_blank" class="btn-wa-sm text-decoration-none d-inline-flex align-items-center gap-1" style="font-size:11px"><i class="bi bi-whatsapp"></i> ${esc(r.hp)}</a></div>` : ''}
-                  ${r.wali || r.waWali ? `<small class="mut d-block text-truncate mt-1" style="font-size:11px"><i class="bi bi-person-badge me-1"></i>Wali Kelas: ${esc(r.wali || '-')}${r.nipWali ? ' (NIP ' + esc(r.nipWali) + ')' : ''}${r.waWali ? ` · <i class="bi bi-whatsapp text-success"></i> ${esc(r.waWali)}` : ''}</small>` : ''}
+                  ${r.wali || r.waWali ? `<small class="mut d-block mt-1" style="font-size:11px"><i class="bi bi-person-badge me-1"></i>Wali Kelas: ${esc(r.wali || '-')}${r.nipWali ? ' (NIP ' + esc(r.nipWali) + ')' : ''}${r.waWali ? ` · <i class="bi bi-whatsapp text-success"></i> ${esc(r.waWali)}` : ''}</small>` : ''}
                 </div>
               </div>
 

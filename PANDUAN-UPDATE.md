@@ -74,3 +74,9 @@ Menu Peringkat kini diurutkan dari rata-rata jam datang tercepat (filter bulan d
 
 ### Pembaruan
 Backend: tempel `Kode.gs`, Deploy → Manage deployments → New version. Frontend: `git add .`, `git commit`, `git push`. Tutup dan buka lagi aplikasi terpasang bila belum berubah.
+
+## v3.4.0: Perbaikan tampilan HP & ikon logo sekolah
+- **Tampilan HP:** teks panjang (nama wali kelas + NIP, nama siswa, dll.) tidak lagi membuat halaman melebar dan mengecil. Penyebabnya kelas `min-w-0` yang dipakai tetapi belum terdefinisi. Hanya frontend yang berubah; backend TIDAK perlu diperbarui.
+- **Ikon aplikasi:** `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` kini memakai lambang SMPN 2 Ulubongka.
+  Catatan: ikon dibuat dari tangkapan layar beresolusi rendah (±48 px), jadi agak lembut. Untuk ikon tajam, ganti keempat file PNG itu dengan logo asli (ukuran persis 192x192, 512x512, 512x512, dan 180x180).
+- **Mengganti ikon di HP yang sudah memasangnya:** hapus ikon aplikasi lama dari layar utama, lalu pasang ulang (Chrome tidak selalu langsung menyegarkan ikon yang sudah terpasang).
