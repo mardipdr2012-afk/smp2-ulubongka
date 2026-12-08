@@ -1,4 +1,4 @@
-// Service Worker Absen SMPN 2 Ulubongka (PWA). VERSI di bawah diganti otomatis saat build rilis.
+// Service Worker Absen SMPN 2 Ulubongka (PWA).
 const VER = '3.4.1';
 const SHELL = 'absen-shell-' + VER, RUNTIME = 'absen-runtime-v1';
 const PRECACHE = [
@@ -64,12 +64,14 @@ self.addEventListener('fetch', e => {
   // API Google Apps Script TIDAK pernah diambil dari cache
   if (/script\.google\.com|script\.googleusercontent\.com/.test(url.hostname)) return;
 
-  // Halaman utama: jaringan dulu (agar versi baru cepat sampai), jatuh ke cache bila offline / jaringan lambat
+  // Halaman: jaringan dulu (agar versi baru cepat sampai), jatuh ke cache bila offline / jaringan lambat
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       try {
         const r = await denganBatas(fetch(req), 4000);
-        if (r && r.ok) { const c = await caches.open(SHELL); c.put('./index.html', r.clone()); }
+        // Hanya halaman utama yang disimpan sebagai ./index.html (halaman lain, mis. buat-ikon.html, tidak boleh menimpanya)
+        const utama = /\/(index\.html)?$/.test(url.pathname);
+        if (r && r.ok && utama) { const c = await caches.open(SHELL); c.put('./index.html', r.clone()); }
         return r;
       } catch (err) {
         return (await caches.match('./index.html')) || (await caches.match('./')) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
