@@ -13,6 +13,7 @@ window.addEventListener('unhandledrejection', function(event) {
   if (b) { b.disabled = false; b.innerHTML = 'Masuk ke Portal'; }
 });
 
+const FE_VER = '3.4.1';
 const LOGO = 'https://res.cloudinary.com/fkpigfea/image/upload/f_auto,q_auto/Untitled_Design_2';
 const S = { t: null, u: null, ch: null, cam: null, rk: null, sw: null, kt: [], curPage: '' }, $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -803,6 +804,7 @@ const PG = {
                   <span class="badge bg-success bg-opacity-25 text-white border border-success border-opacity-50 px-2 py-1">
                     <i class="bi bi-broadcast me-1 text-success"></i> Sistem Aktif
                   </span>
+                  <span id="svb" class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1"></span>
                 </div>
               </div>
             </div>
@@ -815,8 +817,8 @@ const PG = {
         <div class="col-lg-4"><div class="cardx"><b>Per Kelas Hari Ini</b>${Object.keys(per).sort().map(k => { const o = per[k] || { masuk: 0, total: 0 }, q = o.total ? Math.round(o.masuk / o.total * 100) : 0; return `<div class="my-2"><div class="d-flex justify-content-between"><span>${esc(k)}</span><span>${o.masuk}/${o.total} (${q}%)</span></div><div class="prog"><i style="width:${q}%"></i></div></div>`; }).join('') || '<div class="text-muted small py-2">Belum ada data kelas hari ini.</div>'}</div></div></div>
         <div class="cardx ins"><b><i class="bi bi-stars"></i> Analisis Otomatis</b><p class="mb-0">Hari ini ${m} dari ${total} siswa (${p}%) sudah scan masuk, ${c.Terlambat || 0} di antaranya terlambat. ${belum > total * .1 ? 'Masih ' + belum + ' siswa belum scan, perlu dicek.' : 'Tingkat kehadiran terpantau baik.'}</p></div>`;
         
-        S.dbl = { datang: d.belumDatang || [], pulang: d.belumPulang || [], pulangMin: d.pulangMin || '' };
-        renderBelum();
+        S.dbl = { datang: d.belumDatang || [], pulang: d.belumPulang || [], pulangMin: d.pulangMin || '', ada: Array.isArray(d.belumDatang) };
+        renderBelum(); renderSv();
         if (typeof Chart !== 'undefined' && $('ch')) {
           try {
             Chart.defaults.color = getComputedStyle(document.documentElement).getPropertyValue('--mut');
@@ -966,6 +968,13 @@ const PG = {
 };
 
 // ── Dasboard: daftar siswa yang belum scan datang / belum scan pulang ──
+// Lencana versi: tampilan (aplikasi) dan server (Apps Script). Server lama = perlu diperbarui.
+function renderSv() {
+  const el = $('svb'); if (!el) return;
+  if (S.sv === undefined) { el.textContent = 'App v' + FE_VER; return; }
+  if (S.sv) { el.className = 'badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1'; el.innerHTML = '<i class="bi bi-hdd-network me-1 text-info"></i> App v' + esc(FE_VER) + ' • Server v' + esc(S.sv); }
+  else { el.className = 'badge bg-danger text-white px-2 py-1'; el.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> Server lama: perlu diperbarui'; }
+}
 function belumCardHtml(d) {
   if (!d || d.libur) return '';
   const kelas = Object.keys(d.per || {}).sort();
@@ -983,7 +992,12 @@ function belumCardHtml(d) {
 }
 function renderBelum() {
   const el = $('bl_list'); if (!el) return;
-  const D = S.dbl || { datang: [], pulang: [], pulangMin: '' };
+  const D = S.dbl || { datang: [], pulang: [], pulangMin: '', ada: false };
+  if (!D.ada) {   // server lama tidak mengirim daftar nama: jangan berpura-pura "semua sudah scan"
+    const t1 = $('bl_t1'), t2 = $('bl_t2'); if (t1) t1.textContent = 'Belum Datang'; if (t2) t2.textContent = 'Belum Pulang';
+    el.innerHTML = '<div class="alert alert-warning small mb-0"><b><i class="bi bi-exclamation-triangle-fill me-1"></i>Server (Apps Script) belum diperbarui.</b><br>Daftar nama siswa yang belum scan baru tersedia di <b>Kode.gs versi 3.2 atau lebih baru</b>. Tempel Kode.gs terbaru di Apps Script, lalu <b>Deploy → Manage deployments → ikon pensil → Version: New version → Deploy</b>.</div>';
+    return;
+  }
   const tab = S.dbT === 'pulang' ? 'pulang' : 'datang', k = S.dbK || '', q = String(S.dbQ || '').toLowerCase().trim();
   const t1 = $('bl_t1'), t2 = $('bl_t2');
   if (t1) { t1.className = tab === 'datang' ? 'on' : ''; t1.textContent = 'Belum Datang (' + D.datang.length + ')'; }
@@ -2278,7 +2292,7 @@ function cetakKartuBersih(kelas) {
     if (!src && im && im.src) src = im.src;
     baru[i].innerHTML = src ? '<img src="' + src + '" alt="">' : '';
   });
-  const css = new URL('css/style.css?v=3.4.0', location.href).href;
+  const css = new URL('css/style.css?v=3.4.1', location.href).href;
   const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Pelajar Kelas ' + esc(kelas || '') + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">' +
     '<link rel="stylesheet" href="' + css + '">' +

@@ -80,3 +80,8 @@ Backend: tempel `Kode.gs`, Deploy → Manage deployments → New version. Fronte
 - **Ikon aplikasi:** `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` kini memakai lambang SMPN 2 Ulubongka.
   Catatan: ikon dibuat dari tangkapan layar beresolusi rendah (±48 px), jadi agak lembut. Untuk ikon tajam, ganti keempat file PNG itu dengan logo asli (ukuran persis 192x192, 512x512, 512x512, dan 180x180).
 - **Mengganti ikon di HP yang sudah memasangnya:** hapus ikon aplikasi lama dari layar utama, lalu pasang ulang (Chrome tidak selalu langsung menyegarkan ikon yang sudah terpasang).
+
+## v3.4.1: Daftar "Belum Scan" yang jujur + lencana versi
+- Di Dasbor ada lencana **App vX • Server vY**. Jika tertulis **"Server lama: perlu diperbarui"** (merah), Apps Script Anda belum menjalankan Kode.gs terbaru. Akibatnya daftar nama siswa belum scan tidak bisa tampil.
+- Bila server lama, kartu "Siswa Belum Scan" kini menampilkan penjelasan, bukan tulisan keliru "Semua siswa sudah scan".
+- Cara memperbarui server: tempel isi `Kode.gs` terbaru di editor Apps Script → Simpan → **Deploy → Manage deployments → ikon pensil → Version: New version → Deploy**. URL /exec tidak berubah. Lalu buka `URL/exec` di browser: harus tampil `"versi":"3.3.0"` atau lebih baru.

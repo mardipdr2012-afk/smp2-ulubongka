@@ -39,6 +39,8 @@ function call(a, p, o) {
       .then(r => {
         clearTimeout(timer);
         if (!quiet) busy(0);
+        S.sv = (r && r.v) ? String(r.v) : '';   // versi server (kosong = server lama tanpa nomor versi)
+        if (typeof renderSv === 'function') renderSv();
         if (r && r.nq && a !== 'notifDrain') setTimeout(drainNotif, 200);
         if (r && r.expired) {
           out(1);
