@@ -1,5 +1,5 @@
 // Service Worker Absen SMPN 2 Ulubongka (PWA).
-const VER = '3.4.1';
+const VER = '3.5.0';
 const SHELL = 'absen-shell-' + VER, RUNTIME = 'absen-runtime-v1';
 const PRECACHE = [
   './', './index.html', './manifest.json',

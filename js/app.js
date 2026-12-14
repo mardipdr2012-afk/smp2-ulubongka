@@ -13,7 +13,7 @@ window.addEventListener('unhandledrejection', function(event) {
   if (b) { b.disabled = false; b.innerHTML = 'Masuk ke Portal'; }
 });
 
-const FE_VER = '3.4.1';
+const FE_VER = '3.5.0';
 const LOGO = 'https://res.cloudinary.com/fkpigfea/image/upload/f_auto,q_auto/Untitled_Design_2';
 const S = { t: null, u: null, ch: null, cam: null, rk: null, sw: null, kt: [], curPage: '' }, $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -321,11 +321,11 @@ function start() {
     
     if ($('side')) {
       $('side').innerHTML = '<div class="brand"><img src="' + LOGO + '" alt="Logo SMPN 2 Ulubongka" class="app-logo"><div><b>SMPN 2 Ulubongka</b><small>PRESENSI DIGITAL</small></div></div>' + l;
-      $('side').addEventListener('click',function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}});
+      $('side').onclick = function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}}; // onclick (bukan addEventListener): login ulang tidak menggandakan pemanggilan nav
     }
-    var bnavEl=$('bnav'); if(bnavEl){bnavEl.innerHTML=l; bnavEl.addEventListener('click',function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}});}
+    var bnavEl=$('bnav'); if(bnavEl){bnavEl.innerHTML=l; bnavEl.onclick=function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}};}
     const dn = $('drawerNav');
-    if(dn){dn.innerHTML=l; dn.addEventListener('click',function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}});}
+    if(dn){dn.innerHTML=l; dn.onclick=function(ev){var a=ev.target.closest('[data-p]');if(a){ev.preventDefault();nav(a.dataset.p);}};}
     const du = $('drawerUserInfo');
     if (du) {
       du.innerHTML = `
@@ -1905,17 +1905,29 @@ function savePel(e) {
         </div>
       `);
     } else {
-      toast(r.email === 'Ya' ? 'Pelanggaran tersimpan, email wali terkirim.' : 'Pelanggaran tersimpan. ' + (r.peringatan || ''), 'ok');
+      toast(r.email === 'Ya' ? 'Pelanggaran tersimpan, email wali terkirim.' : (r.email === 'Antre' ? 'Pelanggaran tersimpan, email wali sedang dikirim.' : 'Pelanggaran tersimpan. ' + (r.peringatan || '')), 'ok');
     }
   });
 }
+// R-07: riwayat dipisah per tab agar catatan "Terlambat" otomatis tidak mendesak pelanggaran yang dicatat manual
+function pelFilter() { return { jenis: S.pelJ === 'terlambat' ? 'terlambat' : (S.pelJ === 'semua' ? '' : 'manual') }; }
+function setPelJ(j) { S.pelJ = j; loadPel(); }
+function emailBadge(e) {
+  if (e === 'Ya') return '<span class="bs ok" style="font-size:10px"><i class="bi bi-envelope-check"></i> Email terkirim</span>';
+  if (e === 'Antre') return '<span class="bs mu" style="font-size:10px"><i class="bi bi-hourglass-split"></i> Email antre</span>';
+  if (e === 'Gagal') return '<span class="bs mu text-danger" style="font-size:10px"><i class="bi bi-envelope-x"></i> Email gagal</span>';
+  return '<span class="bs mu" style="font-size:10px"><i class="bi bi-envelope"></i> Tanpa Email</span>';
+}
 function loadPel() {
-  go('pelList', 0, l => {
+  const jf = S.pelJ || 'manual';
+  go('pelList', pelFilter(), l => {
     if (S.curPage !== 'pel') return;
     const pl = $('pl');
     if (!pl) return;
     l = l || [];
-    pl.innerHTML = `<div class="cardx"><div class="d-flex justify-content-between align-items-center mb-3"><h6 class="fw-bold mb-0">Riwayat Pelanggaran Terbaru</h6><button type="button" class="btn-out btn-sm" onclick="nav('rekap_pel')"><i class="bi bi-table me-1"></i> Buka Rekap</button></div>${l.map(r => `
+    const tab = (k, t) => `<button type="button" class="${jf === k ? 'on' : ''}" onclick="setPelJ('${k}')">${t}</button>`;
+    pl.innerHTML = `<div class="cardx"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold mb-0">Riwayat Pelanggaran Terbaru</h6><button type="button" class="btn-out btn-sm" onclick="nav('rekap_pel')"><i class="bi bi-table me-1"></i> Buka Rekap</button></div>
+    <div class="seg mb-3">${tab('manual', 'Dicatat Guru')}${tab('terlambat', 'Terlambat Otomatis')}${tab('semua', 'Semua')}</div>${l.map(r => `
       <div class="li flex-wrap gap-2">
         <div class="min-w-0 flex-grow-1">
           <b>${esc(r.nama)}</b> <span class="bs mu" style="font-size:10px">${esc(r.kelas)}</span>
@@ -1926,9 +1938,7 @@ function loadPel() {
         </div>
         <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
           ${r.waUrl ? `<a href="${r.waUrl}" target="_blank" class="btn-wa btn-wa-sm" title="Kirim Laporan Pelanggaran ke WhatsApp Orang Tua (${esc(r.hp)})"><i class="bi bi-whatsapp"></i> Kirim WA</a>` : '<span class="mut small" style="font-size:11px">Tanpa No WA</span>'}
-          <span class="bs ${r.email === 'Ya' ? 'ok' : 'mu'}" style="font-size:10px">
-            <i class="bi bi-envelope${r.email === 'Ya' ? '-check' : ''}"></i> ${r.email === 'Ya' ? 'Email' : 'Tanpa Email'}
-          </span>
+          ${emailBadge(r.email)}
         </div>
       </div>
     `).join('') || '<p class="mut mb-0">Belum ada catatan pelanggaran.</p>'}</div>`;
@@ -2292,7 +2302,7 @@ function cetakKartuBersih(kelas) {
     if (!src && im && im.src) src = im.src;
     baru[i].innerHTML = src ? '<img src="' + src + '" alt="">' : '';
   });
-  const css = new URL('css/style.css?v=3.4.1', location.href).href;
+  const css = new URL('css/style.css?v=' + FE_VER, location.href).href;
   const html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Kartu Pelajar Kelas ' + esc(kelas || '') + '</title>' +
     '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">' +
     '<link rel="stylesheet" href="' + css + '">' +

@@ -220,7 +220,7 @@ function prefetchJobs() {
   S.rk_pel = S.rk_pel || { bulan: bulanIni(), kelas: '', q: '' };
   S.rk_pr = S.rk_pr || { bulan: bulanIni(), kelas: '', jenis: '', q: '' };
   S.rkr = S.rkr || { bulan: bulanIni(), kelas: '' };
-  const j = [['dashboard', 0], ['siswaRingkas', 0], ['hariGet', 0], ['siswaList', { q: '', kelas: '', status: '' }], ['guruList', 0], ['pelList', 0], ['prestasiList', 0],
+  const j = [['dashboard', 0], ['siswaRingkas', 0], ['hariGet', 0], ['siswaList', { q: '', kelas: '', status: '' }], ['guruList', 0], ['pelList', { jenis: 'manual' }], ['prestasiList', 0],
     ['rekap', S.rk], ['peringkat', S.rkr], ['rekapPelanggaran', S.rk_pel], ['rekapPrestasi', S.rk_pr]];
   if (admin) j.push(['akunList', 0], ['cfgGet', 0]);
   return j;
