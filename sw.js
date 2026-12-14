@@ -1,10 +1,10 @@
 // Service Worker Absen SMPN 2 Ulubongka (PWA).
-const VER = '3.5.0';
+const VER = '3.6.0';
 const SHELL = 'absen-shell-' + VER, RUNTIME = 'absen-runtime-v1';
 const PRECACHE = [
   './', './index.html', './manifest.json',
   './css/style.css?v=' + VER, './js/config.js?v=' + VER, './js/api.js?v=' + VER, './js/app.js?v=' + VER, './js/pwa.js?v=' + VER,
-  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
+  './logo.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
 ];
 // Pustaka eksternal yang dibutuhkan agar aplikasi tetap jalan tanpa internet
 const CDN = [

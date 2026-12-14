@@ -13,8 +13,8 @@ window.addEventListener('unhandledrejection', function(event) {
   if (b) { b.disabled = false; b.innerHTML = 'Masuk ke Portal'; }
 });
 
-const FE_VER = '3.5.0';
-const LOGO = 'https://res.cloudinary.com/fkpigfea/image/upload/f_auto,q_auto/Untitled_Design_2';
+const FE_VER = '3.6.0';
+const LOGO = new URL('logo.png', location.href).href; // logo lokal berlatar transparan (dipakai juga di jendela cetak & kartu)
 const S = { t: null, u: null, ch: null, cam: null, rk: null, sw: null, kt: [], curPage: '' }, $ = i => document.getElementById(i);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Membungkus nilai menjadi string JS yang aman di dalam atribut onclick="..." (nama ber-tanda-kutip, mis. Sa'uf, tidak lagi merusak skrip)
@@ -779,44 +779,72 @@ const PG = {
         const tglStr = hariIndo + ', ' + formatTanggalIndo(nowD);
         const jamStr = String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0') + ' WITA';
 
+        const jam = nowD.getHours();
+        const sapa = jam < 11 ? 'Selamat pagi' : (jam < 15 ? 'Selamat siang' : (jam < 18 ? 'Selamat sore' : 'Selamat malam'));
+        const namaU = esc(((S.u && (S.u.nama || S.u.username)) || '').split(',')[0]);
+        const izinSakit = (c.Izin || 0) + (c.Sakit || 0), alpa = c.Alpa || 0;
+        const pctOf = x => total ? Math.round(x / total * 100) : 0;
+        // Cincin persentase kehadiran (SVG): satu angka utama, tanpa grafik tambahan
+        const R0 = 42, K = 2 * Math.PI * R0, isi = Math.max(0, Math.min(100, p));
+        const ring = `<div class="dz-ring" role="img" aria-label="${p}% siswa sudah datang">
+            <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R0}" class="dz-ring-bg"/><circle cx="50" cy="50" r="${R0}" class="dz-ring-fg" stroke-dasharray="${(K * isi / 100).toFixed(1)} ${K.toFixed(1)}"/></svg>
+            <div class="dz-ring-tx"><b>${p}%</b><small>sudah datang</small></div></div>`;
+
         const heroBanner = `
-          <div class="cardx hero-dash p-3 p-md-4 mb-3">
-            <div class="d-flex flex-column flex-md-row align-items-center align-items-md-start gap-3">
-              <div style="background:#ffffff;border-radius:18px;padding:8px;box-shadow:0 6px 16px rgba(0,0,0,0.18);flex-shrink:0">
-                <img src="${LOGO}" alt="Logo SMP Negeri 2 Ulubongka" style="width:72px;height:72px;object-fit:contain;display:block">
-              </div>
-              <div class="text-center text-md-start flex-grow-1 min-w-0">
-                <div class="d-inline-flex align-items-center gap-1 px-3 py-1 mb-2 rounded-pill" style="background:rgba(56,152,236,0.25);border:1px solid rgba(56,152,236,0.4);color:#93c5fd;font-size:11px;font-weight:700;letter-spacing:0.8px">
-                  <i class="bi bi-shield-check"></i> PORTAL PRESENSI DIGITAL &amp; KESISWAAN
-                </div>
-                <h3 class="fw-bold mb-1 text-white" style="letter-spacing:-0.02em;font-size:22px">SMP NEGERI 2 ULUBONGKA</h3>
-                <div class="d-flex align-items-center justify-content-center justify-content-md-start gap-2 text-white-50 mt-1" style="font-size:12.5px;line-height:1.4">
-                  <i class="bi bi-geo-alt-fill text-danger flex-shrink-0"></i>
-                  <span>Jl. Gunung Katopas, No. 1, Desa Watusongu, Kec. Ulubongka, Kab. Tojo Una-una</span>
-                </div>
-                <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-md-start mt-3" style="font-size:11.5px">
-                  <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1">
-                    <i class="bi bi-calendar3 me-1 text-info"></i> ${tglStr}
-                  </span>
-                  <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1">
-                    <i class="bi bi-clock me-1 text-warning"></i> ${jamStr}
-                  </span>
-                  <span class="badge bg-success bg-opacity-25 text-white border border-success border-opacity-50 px-2 py-1">
-                    <i class="bi bi-broadcast me-1 text-success"></i> Sistem Aktif
-                  </span>
-                  <span id="svb" class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1"></span>
+          <div class="hero-dash dz-hero mb-3">
+            <div class="dz-hero-main">
+              <img src="${LOGO}" alt="Logo SMP Negeri 2 Ulubongka" class="dz-logo">
+              <div class="min-w-0 flex-grow-1">
+                <div class="dz-eyebrow"><i class="bi bi-shield-check"></i> PORTAL PRESENSI DIGITAL &amp; KESISWAAN</div>
+                <h3 class="dz-title">${sapa}${namaU ? ', ' + namaU : ''} 👋</h3>
+                <div class="dz-sub">SMP Negeri 2 Ulubongka · Jl. Gunung Katopas No. 1, Watusongu, Tojo Una-una</div>
+                <div class="dz-chips">
+                  <span class="dz-chip"><i class="bi bi-calendar3"></i> ${tglStr}</span>
+                  <span class="dz-chip"><i class="bi bi-clock"></i> <span id="dclk">${jamStr}</span></span>
+                  <span class="dz-chip ok"><i class="bi bi-broadcast"></i> Sistem aktif</span>
+                  <span id="svb" class="dz-chip"></span>
                 </div>
               </div>
+              ${d.libur ? '' : ring}
             </div>
-          </div>
-        `;
+          </div>`;
+
+        const tile = (ikon, tone, label, nilai, ket) => `<div class="col-6 col-lg-3"><div class="cardx dz-kpi ${tone} mb-0">
+            <div class="dz-kpi-ic"><i class="bi bi-${ikon}"></i></div>
+            <div class="min-w-0"><small>${label}</small><b>${nilai}</b><span class="dz-kpi-ket">${ket}</span></div></div></div>`;
+        const kpiRow = `<div class="row g-3 mb-3">
+            ${tile('check-circle-fill', 'ok', 'Hadir Tepat Waktu', c.Hadir || 0, pctOf(c.Hadir || 0) + '% dari ' + total + ' siswa')}
+            ${tile('alarm-fill', 'wn', 'Terlambat', c.Terlambat || 0, pctOf(c.Terlambat || 0) + '% dari ' + total + ' siswa')}
+            ${tile('person-dash-fill', 'mu', 'Belum Scan', belum, izinSakit ? izinSakit + ' izin/sakit tidak dihitung' : 'datang hari ini')}
+            ${tile('exclamation-triangle-fill', 'er', 'Pelanggaran', pel, 'bulan ini')}
+          </div>`;
+
+        // Komposisi status hari ini: satu batang bertumpuk berlabel (status selalu dengan teks, bukan warna saja)
+        const seg = [['Hadir', c.Hadir || 0, 'ok'], ['Terlambat', c.Terlambat || 0, 'wn'], ['Izin/Sakit', izinSakit, 'iz'], ['Alpa', alpa, 'er'], ['Belum scan', Math.max(0, total - m - izinSakit - alpa), 'mu']];
+        const komposisi = total && !d.libur ? `<div class="cardx">
+            <div class="d-flex justify-content-between align-items-baseline mb-2"><b>Komposisi Kehadiran Hari Ini</b><small class="mut">${total} siswa aktif</small></div>
+            <div class="dz-stack">${seg.filter(x => x[1] > 0).map(x => `<i class="${x[2]}" style="flex:${x[1]}" title="${x[0]}: ${x[1]} siswa (${pctOf(x[1])}%)"></i>`).join('')}</div>
+            <div class="dz-legend">${seg.map(x => `<span><i class="${x[2]}"></i>${x[0]} <b>${x[1]}</b></span>`).join('')}</div>
+          </div>` : '';
+
+        const aksi = `<div class="dz-actions mb-3">
+            <button type="button" onclick="nav('scan')"><i class="bi bi-qr-code-scan"></i><span>Scan QR</span></button>
+            <button type="button" onclick="nav('absen')"><i class="bi bi-card-checklist"></i><span>Absen Manual</span></button>
+            <button type="button" onclick="nav('pel')"><i class="bi bi-exclamation-triangle"></i><span>Pelanggaran</span></button>
+            <button type="button" onclick="nav('rekap')"><i class="bi bi-table"></i><span>Rekap</span></button>
+          </div>`;
+
+        const kelasRows = Object.keys(per).sort().map(k => { const o = per[k] || { masuk: 0, total: 0 }, q = o.total ? Math.round(o.masuk / o.total * 100) : 0;
+          return `<div class="dz-kelas"><span class="dz-kelas-n">${esc(k)}</span><div class="prog flex-grow-1"><i style="width:${q}%"></i></div><span class="dz-kelas-v">${o.masuk}/${o.total} <b>${q}%</b></span></div>`; }).join('');
 
         const liburBanner = d.libur ? `<div class="cardx mb-3" style="background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5)"><b><i class="bi bi-calendar-x me-1 text-warning"></i>Hari ini libur: ${esc(d.libur)}</b><div class="mut small">Presensi tidak dicatat dan siswa tidak ditandai Alpa.</div></div>` : '';
-        $('view').innerHTML = heroBanner + liburBanner + kpi([['Hadir Tepat Waktu', c.Hadir || 0], ['Terlambat', c.Terlambat || 0], ['Belum Scan', belum], ['Pelanggaran Bulan Ini', pel]]) + belumCardHtml(d) +
-        `<div class="row g-3"><div class="col-lg-8"><div class="cardx"><b>Tren Kehadiran 14 Hari</b><div style="position:relative;height:clamp(150px,24vh,210px);margin-top:8px"><canvas id="ch" aria-label="Grafik tren kehadiran"></canvas></div></div></div>
-        <div class="col-lg-4"><div class="cardx"><b>Per Kelas Hari Ini</b>${Object.keys(per).sort().map(k => { const o = per[k] || { masuk: 0, total: 0 }, q = o.total ? Math.round(o.masuk / o.total * 100) : 0; return `<div class="my-2"><div class="d-flex justify-content-between"><span>${esc(k)}</span><span>${o.masuk}/${o.total} (${q}%)</span></div><div class="prog"><i style="width:${q}%"></i></div></div>`; }).join('') || '<div class="text-muted small py-2">Belum ada data kelas hari ini.</div>'}</div></div></div>
-        <div class="cardx ins"><b><i class="bi bi-stars"></i> Analisis Otomatis</b><p class="mb-0">Hari ini ${m} dari ${total} siswa (${p}%) sudah scan masuk, ${c.Terlambat || 0} di antaranya terlambat. ${belum > total * .1 ? 'Masih ' + belum + ' siswa belum scan, perlu dicek.' : 'Tingkat kehadiran terpantau baik.'}</p></div>`;
-        
+        const insight = d.libur ? '' : `<div class="cardx ins dz-ins"><i class="bi bi-stars"></i><div><b>Analisis Otomatis</b><p class="mb-0">Hari ini ${m} dari ${total} siswa (${p}%) sudah scan masuk, ${c.Terlambat || 0} di antaranya terlambat. ${belum > total * .1 ? 'Masih ' + belum + ' siswa belum scan, perlu dicek.' : 'Tingkat kehadiran terpantau baik.'}</p></div></div>`;
+        $('view').innerHTML = heroBanner + liburBanner + aksi + kpiRow + komposisi + belumCardHtml(d) +
+        `<div class="row g-3"><div class="col-lg-8"><div class="cardx"><div class="d-flex justify-content-between align-items-baseline"><b>Tren Kehadiran 14 Hari</b><small class="mut">siswa scan datang per hari</small></div><div style="position:relative;height:clamp(170px,26vh,230px);margin-top:8px"><canvas id="ch" aria-label="Grafik tren kehadiran 14 hari"></canvas></div></div></div>
+        <div class="col-lg-4"><div class="cardx"><b>Per Kelas Hari Ini</b><div class="mt-2">${kelasRows || '<div class="text-muted small py-2">Belum ada data kelas hari ini.</div>'}</div></div></div></div>` + insight;
+        clearInterval(S.dclk);
+        S.dclk = setInterval(() => { const el = $('dclk'); if (!el) return clearInterval(S.dclk); const n = new Date(); el.textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0') + ' WITA'; }, 20000);
+
         S.dbl = { datang: d.belumDatang || [], pulang: d.belumPulang || [], pulangMin: d.pulangMin || '', ada: Array.isArray(d.belumDatang) };
         renderBelum(); renderSv();
         if (typeof Chart !== 'undefined' && $('ch')) {
@@ -826,15 +854,18 @@ const PG = {
             S.ch = new Chart($('ch'), {
               type: 'bar',
               data: {
-                labels: trend.map(x => String(x[0] || '').slice(5)),
-                datasets: [{ label: 'Siswa hadir', data: trend.map(x => x[1] || 0), backgroundColor: '#3898EC', borderRadius: 4, maxBarThickness: 28 }]
+                labels: trend.map(x => { const t = String(x[0] || ''); return +t.slice(8, 10) + '/' + +t.slice(5, 7); }),
+                datasets: [{ label: 'Siswa datang', data: trend.map(x => x[1] || 0),
+                  backgroundColor: trend.map((x, i) => i === trend.length - 1 ? '#3898EC' : 'rgba(56,152,236,.45)'),
+                  hoverBackgroundColor: '#1E6FBF', borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 26 }]
               },
               options: {
-                plugins: { legend: { display: false }, tooltip: { displayColors: false } },
+                plugins: { legend: { display: false }, tooltip: { displayColors: false, callbacks: { title: it => { const t = trend[it[0].dataIndex]; return t ? formatTanggalIndo(new Date(t[0] + 'T00:00:00')) : ''; }, label: it => it.parsed.y + ' siswa datang' } } },
+                interaction: { mode: 'index', intersect: false },
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                  x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 } } },
+                  x: { grid: { display: false }, border: { display: false }, ticks: { font: { size: 11 }, maxRotation: 0, autoSkipPadding: 6 } },
                   y: { beginAtZero: true, border: { display: false }, grid: { color: 'rgba(148,163,184,.15)' }, ticks: { precision: 0, maxTicksLimit: 4, font: { size: 11 } } }
                 }
               }
@@ -972,8 +1003,8 @@ const PG = {
 function renderSv() {
   const el = $('svb'); if (!el) return;
   if (S.sv === undefined) { el.textContent = 'App v' + FE_VER; return; }
-  if (S.sv) { el.className = 'badge bg-white bg-opacity-10 text-white border border-white border-opacity-25 px-2 py-1'; el.innerHTML = '<i class="bi bi-hdd-network me-1 text-info"></i> App v' + esc(FE_VER) + ' • Server v' + esc(S.sv); }
-  else { el.className = 'badge bg-danger text-white px-2 py-1'; el.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> Server lama: perlu diperbarui'; }
+  if (S.sv) { el.className = 'dz-chip'; el.innerHTML = '<i class="bi bi-hdd-network"></i> App v' + esc(FE_VER) + ' • Server v' + esc(S.sv); }
+  else { el.className = 'dz-chip er'; el.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> Server lama: perlu diperbarui'; }
 }
 function belumCardHtml(d) {
   if (!d || d.libur) return '';
